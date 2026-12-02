@@ -6,8 +6,8 @@
   "scripts": {
     "dev:web": "vite --config web/vite.config.ts",
     "dev": "npm run build && wrangler dev",
-    "build": "vite build --config web/vite.config.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "build": "vite build --config web/vite.config.ts && node scripts/embed-assets.mjs",
+    "typecheck": "npm run build && tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply pulso --local",
     "db:migrate": "wrangler d1 migrations apply pulso --remote",
     "deploy": "npm run build && wrangler deploy"

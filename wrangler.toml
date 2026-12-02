@@ -1,14 +1,10 @@
 name = "pulso-social"
 main = "worker/index.ts"
+workers_dev = true
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Front-end (web/dist) served by the same Worker. API, OAuth and public media routes run the Worker first.
-[assets]
-directory = "./web/dist"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/auth/*", "/m/*"]
+# Front-end (web/dist) é embutido no Worker por scripts/embed-assets.mjs (npm run build).
 
 [[d1_databases]]
 binding = "DB"
@@ -16,9 +12,10 @@ database_name = "pulso"
 database_id = "8fae8c27-9095-42b8-a7a8-f0b1db2795cd" # saída de: npx wrangler d1 create pulso
 migrations_dir = "migrations"
 
-[[r2_buckets]]
+# Mídia no Workers KV (grátis, sem cartão). Arquivos são gravados em pedaços de 20 MB.
+[[kv_namespaces]]
 binding = "MEDIA"
-bucket_name = "pulso-media"
+id = "6e9cb8e9aa7b4b9dbda2bd8b4598d8af"
 
 [triggers]
 # a cada minuto: publica posts vencidos / continua vídeos em processamento
@@ -28,7 +25,7 @@ crons = ["* * * * *", "0 9 * * *"]
 [vars]
 GRAPH_VERSION = "v23.0"
 TIMEZONE = "America/Sao_Paulo"
-# PUBLIC_URL = "https://pulso-social.<seu-subdominio>.workers.dev"
+PUBLIC_URL = "https://pulso-social.silvajeziel22.workers.dev"
 
 # Segredos (npx wrangler secret put NOME): APP_PASSWORD, SESSION_SECRET,
 # META_APP_ID, META_APP_SECRET, X_CLIENT_ID, X_CLIENT_SECRET

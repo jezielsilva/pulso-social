@@ -5,6 +5,8 @@ import * as ig from './instagram';
 import * as x from './x';
 import * as stats from './stats';
 import { runDue, collectAll, stepPost } from './publisher';
+import { serveStatic } from './static';
+import { putMedia, deleteMedia, serveMedia } from './media';
 
 const app = new Hono<{ Bindings: Env }>();
 const MAX_UPLOAD = 95 * 1024 * 1024; // limite de corpo de requisição do Workers no plano grátis é 100 MB
@@ -21,21 +23,8 @@ app.get('/api/me', async (c) => c.json({ authed: await isAuthed(c) }));
 
 /** Mídia pública: o Instagram baixa as imagens/vídeos daqui. A chave é aleatória e não listável. */
 app.get('/m/:key', async (c) => {
-  const range = c.req.header('range');
-  const obj = await c.env.MEDIA.get(c.req.param('key'), range ? { range: c.req.raw.headers } : undefined);
-  if (!obj) return c.notFound();
-  const h = new Headers();
-  obj.writeHttpMetadata(h);
-  h.set('etag', obj.httpEtag);
-  h.set('accept-ranges', 'bytes');
-  h.set('cache-control', 'public, max-age=31536000, immutable');
-  if (range && obj.range && 'offset' in obj.range) {
-    const start = obj.range.offset ?? 0;
-    const len = obj.range.length ?? obj.size - start;
-    h.set('content-range', `bytes ${start}-${start + len - 1}/${obj.size}`);
-    return new Response(obj.body, { status: 206, headers: h });
-  }
-  return new Response(obj.body, { headers: h });
+  const res = await serveMedia(c.env, c.req.param('key'), c.req.header('range'));
+  return res ?? c.notFound();
 });
 
 // ---------- OAuth ----------
@@ -178,7 +167,7 @@ api.post('/media', async (c) => {
   if (file.size > MAX_UPLOAD) return c.json({ error: 'Arquivo maior que 95 MB' }, 400);
   const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
   const key = `${randomString(18)}.${ext}`;
-  await c.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  await putMedia(c.env, key, file.stream(), file.type, file.size);
   await c.env.DB.prepare('INSERT INTO media (key, name, mime, size, created_at) VALUES (?,?,?,?,?)').bind(key, file.name, file.type, file.size, now()).run();
   return c.json({ key, mime: file.type, name: file.name, size: file.size });
 });
@@ -188,7 +177,7 @@ api.get('/media', async (c) => {
 });
 api.delete('/media/:key', async (c) => {
   const key = c.req.param('key');
-  await c.env.MEDIA.delete(key);
+  await deleteMedia(c.env, key);
   await c.env.DB.prepare('DELETE FROM media WHERE key=?').bind(key).run();
   return c.json({ ok: true });
 });
@@ -234,6 +223,7 @@ api.post('/inbox/:commentId/reply', async (c) => {
 });
 
 app.route('/api', api);
+app.get('*', (c) => (/^\/(api|auth|m)(\/|$)/.test(c.req.path) ? c.notFound() : serveStatic(c.req.raw)));
 
 export default {
   fetch: app.fetch,

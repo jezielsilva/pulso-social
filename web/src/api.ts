@@ -63,7 +63,7 @@ export const api = {
   deletePost: (id: string) => req(`/posts/${id}`, { method: 'DELETE' }),
   publishNow: (id: string) => req<Post>(`/posts/${id}/publish`, { method: 'POST' }),
 
-  /** Upload com progresso (XHR), devolve a referência salva no R2. */
+  /** Upload com progresso (XHR), devolve a referência salva no KV. */
   upload(file: File, onProgress?: (p: number) => void): Promise<MediaRef> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();

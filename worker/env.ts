@@ -1,7 +1,6 @@
 export interface Env {
   DB: D1Database;
-  MEDIA: R2Bucket;
-  ASSETS: Fetcher;
+  MEDIA: KVNamespace;
   APP_PASSWORD: string;
   SESSION_SECRET: string;
   META_APP_ID: string;

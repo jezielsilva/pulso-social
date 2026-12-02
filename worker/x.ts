@@ -1,4 +1,5 @@
 // X API v2 — só publicação (plano Free). OAuth 2.0 com PKCE.
+import { getMediaBuffer } from './media';
 import { type Env, type Account, type PostRow, type MediaRef, type StepResult } from './env';
 
 export const X_SCOPES = 'tweet.read tweet.write users.read media.write offline.access';
@@ -57,10 +58,10 @@ async function freshToken(env: Env, acc: Account) {
 }
 
 async function uploadImage(env: Env, token: string, m: MediaRef) {
-  const obj = await env.MEDIA.get(m.key);
-  if (!obj) throw new Error('Arquivo de mídia não encontrado');
+  const buf = await getMediaBuffer(env, m.key);
+  if (!buf) throw new Error('Arquivo de mídia não encontrado');
   const form = new FormData();
-  form.append('media', new Blob([await obj.arrayBuffer()], { type: m.mime }));
+  form.append('media', new Blob([buf], { type: m.mime }));
   form.append('media_category', m.mime === 'image/gif' ? 'tweet_gif' : 'tweet_image');
   const res = await fetch(`${API}/media/upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
   const j: any = await res.json().catch(() => ({}));
