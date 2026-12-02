@@ -13,7 +13,7 @@ run_worker_first = ["/api/*", "/auth/*", "/m/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "pulso"
-database_id = "COLOQUE_O_ID_AQUI" # saída de: npx wrangler d1 create pulso
+database_id = "8fae8c27-9095-42b8-a7a8-f0b1db2795cd" # saída de: npx wrangler d1 create pulso
 migrations_dir = "migrations"
 
 [[r2_buckets]]
