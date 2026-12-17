@@ -1,0 +1,7 @@
+@import url('https://fonts.googleapis.com/css2?family=Gabarito:wght@700;800;900&family=Atkinson+Hyperlegible:wght@400;700&display=block');
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Atkinson Hyperlegible',sans-serif;-webkit-font-smoothing:antialiased}
+.c{position:relative;overflow:hidden;display:flex;flex-direction:column}
+h1,.g{font-family:'Gabarito',sans-serif;font-weight:900;letter-spacing:-.02em;line-height:.92}
+.pill{display:inline-block;font-family:'Gabarito';font-weight:800;border-radius:999px}
+svg{display:block}
