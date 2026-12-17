@@ -22,7 +22,7 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
     await api.logout(); location.reload();
   }
 
-  const ig = accounts.find((a) => a.network === 'instagram');
+  const igs = accounts.filter((a) => a.network === 'instagram');
   const x = accounts.find((a) => a.network === 'x');
 
   return (
@@ -34,8 +34,19 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
 
         <div className="sec" style={{ marginTop: 6 }}><h2>Contas</h2></div>
         <div className="list">
-          {[{ net: 'instagram', acc: ig, label: 'Instagram', icon: 'ig', href: '/auth/meta/start' },
-            { net: 'x', acc: x, label: 'X', icon: 'x', href: '/auth/x/start' }].map((r) => (
+          {igs.map((a) => (
+            <div className="row" key={a.id}>
+              <div className="avatar" style={{ width: 38, height: 38 }}>{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="ig" />}</div>
+              <div className="t"><b>Instagram</b><small>@{a.username}{a.name ? ` · ${a.name}` : ''}</small></div>
+              <button className="btn danger" style={{ padding: '8px 12px' }} onClick={() => confirm(`Desconectar @${a.username}?`) && disconnect(a.id)}>Sair</button>
+            </div>
+          ))}
+          <div className="row">
+            <div className="avatar" style={{ width: 38, height: 38 }}><Icon name="ig" /></div>
+            <div className="t"><b>{igs.length ? 'Adicionar / atualizar Instagram' : 'Instagram'}</b><small>Traz todas as contas Profissionais ligadas às suas Páginas</small></div>
+            <a className="btn" href="/auth/meta/start" style={{ padding: '8px 14px' }}>{igs.length ? 'Sincronizar' : 'Conectar'}</a>
+          </div>
+          {[{ net: 'x', acc: x, label: 'X', icon: 'x', href: '/auth/x/start' }].map((r) => (
             <div className="row" key={r.net}>
               <div className="avatar" style={{ width: 38, height: 38 }}>{r.acc?.avatar ? <img src={r.acc.avatar} alt="" /> : <Icon name={r.icon} />}</div>
               <div className="t"><b>{r.label}</b><small>{r.acc ? '@' + r.acc.username : 'não conectado'}</small></div>

@@ -30,6 +30,9 @@ function Login({ onOk }: { onOk: () => void }) {
   );
 }
 
+const ACC_KEY = 'pulso-account';
+function getSavedAccount() { try { return localStorage.getItem(ACC_KEY); } catch { return null; } }
+
 function getTheme() { try { return localStorage.getItem('pulso-theme') ?? 'dark'; } catch { return 'dark'; } }
 
 export function App() {
@@ -38,6 +41,7 @@ export function App() {
   const [composer, setComposer] = useState<{ open: boolean; seed: ComposerSeed }>({ open: false, seed: {} });
   const [settings, setSettings] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountId, setAccountId] = useState<string | null>(getSavedAccount);
   const [best, setBest] = useState<BestTimes | null>(null);
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<{ m: string; err?: boolean; on: boolean }>({ m: '', on: false });
@@ -63,7 +67,6 @@ export function App() {
   useEffect(() => {
     if (!authed) return;
     loadAccounts();
-    api.bestTimes().then(setBest).catch(() => {});
     // retorno do OAuth: ?conectar=instagram|x|erro
     const q = new URLSearchParams(location.search);
     const c = q.get('conectar');
@@ -72,6 +75,15 @@ export function App() {
       history.replaceState(null, '', '/');
     }
   }, [authed, loadAccounts, toast]);
+
+  const igAccounts = accounts.filter((a) => a.network === 'instagram');
+  const account = igAccounts.find((a) => a.id === accountId) ?? igAccounts[0] ?? null;
+
+  useEffect(() => {
+    if (!authed) return;
+    setBest(null);
+    api.bestTimes(account?.id ?? null).then(setBest).catch(() => {});
+  }, [authed, account?.id]);
 
   // recarrega dados quando o app volta ao primeiro plano
   useEffect(() => {
@@ -93,7 +105,8 @@ export function App() {
     go: (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); },
     compose: (seed: ComposerSeed = {}) => setComposer({ open: true, seed }),
     openSettings: () => setSettings(true),
-    toast, accounts, best, version, bump: () => setVersion((v) => v + 1), toggleTheme,
+    toast, accounts, account, best,
+    setAccount: (id: string) => { setAccountId(id); try { localStorage.setItem(ACC_KEY, id); } catch { /* sem storage */ } }, version, bump: () => setVersion((v) => v + 1), toggleTheme,
   };
 
   const navItem = (t: Tab, icon: string, label: string) => (
@@ -105,6 +118,15 @@ export function App() {
       <div className="orbs" aria-hidden="true"><span /><span /></div>
       <main className="app">
         <div className="scroll">
+          {igAccounts.length > 1 && (
+            <div className="accbar" role="tablist" aria-label="Conta do Instagram">
+              {igAccounts.map((a) => (
+                <button key={a.id} role="tab" aria-selected={a.id === account?.id} className={a.id === account?.id ? 'on' : ''} onClick={() => ctx.setAccount(a.id)}>
+                  <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="ig" size={14} />}</span>@{a.username}
+                </button>
+              ))}
+            </div>
+          )}
           {tab === 'home' && <Home />}
           {tab === 'cal' && <Agenda />}
           {tab === 'stats' && <Analytics />}
@@ -112,11 +134,13 @@ export function App() {
         </div>
       </main>
       <nav className="nav" aria-label="Navegação">
+        <div className="brand" aria-hidden="true"><i><Icon name="chart" /></i>Pulso</div>
         {navItem('home', 'home', 'Início')}
         {navItem('cal', 'cal', 'Agenda')}
-        <button className="fab" onClick={() => ctx.compose()} aria-label="Criar post"><Icon name="plus" /></button>
+        <button className="fab" onClick={() => ctx.compose()} aria-label="Criar post"><Icon name="plus" /><span>Criar post</span></button>
         {navItem('stats', 'chart', 'Analytics')}
         {navItem('inbox', 'inbox', 'Comentários')}
+        <button className="side-only" onClick={() => setSettings(true)}><Icon name="gear" />Ajustes</button>
       </nav>
       <Composer open={composer.open} seed={composer.seed} onClose={() => setComposer((c) => ({ ...c, open: false }))} />
       <Settings open={settings} onClose={() => setSettings(false)} onAccounts={loadAccounts} />

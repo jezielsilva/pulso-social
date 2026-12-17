@@ -38,7 +38,9 @@ export function authUrl(env: Env, base: string, state: string) {
   u.searchParams.set('client_id', env.META_APP_ID);
   u.searchParams.set('redirect_uri', `${base}/auth/meta/callback`);
   u.searchParams.set('state', state);
-  u.searchParams.set('scope', IG_SCOPES);
+  // Login do Facebook para Empresas: com META_CONFIG_ID as permissões vêm da configuração; sem ele, via scope
+  if (env.META_CONFIG_ID) u.searchParams.set('config_id', env.META_CONFIG_ID);
+  else u.searchParams.set('scope', IG_SCOPES);
   u.searchParams.set('response_type', 'code');
   return u.toString();
 }

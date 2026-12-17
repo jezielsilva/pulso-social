@@ -2,7 +2,7 @@
 
 Agendador + analytics pessoal de **Instagram** (publicar, métricas, comentários) e **X** (só publicar).
 Roda inteiro no plano grátis da Cloudflare: um Worker serve o app (PWA), a API, o cron de publicação,
-o banco (D1) e a mídia (R2).
+o banco (D1) e a mídia (KV).
 
 ```
 Celular (PWA) ──► Cloudflare Worker
@@ -12,7 +12,7 @@ Celular (PWA) ──► Cloudflare Worker
                    ├─ /m/:key      mídia pública (o Instagram baixa daqui)
                    ├─ cron 1 min   publica posts vencidos / continua vídeos processando
                    └─ cron 06h     coleta métricas do Instagram
-                  D1 (SQLite) · R2 (arquivos)
+                  D1 (SQLite) · KV (arquivos, em pedaços de 20 MB)
 ```
 
 ## Estrutura
@@ -41,7 +41,7 @@ Para mexer só no visual com recarga instantânea: `npm run dev:web` (com o `npm
 2. Banco e storage:
    ```bash
    npx wrangler d1 create pulso          # copie o database_id para o wrangler.toml
-   npx wrangler r2 bucket create pulso-media
+   npx wrangler kv namespace create pulso-media   # copie o id para o wrangler.toml
    npm run db:migrate
    ```
 3. Primeiro deploy (`npm run deploy`) para descobrir a URL `https://pulso-social.<voce>.workers.dev`.

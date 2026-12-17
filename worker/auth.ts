@@ -48,8 +48,15 @@ export async function isAuthed(c: Context<{ Bindings: Env }>) {
   return safeEqual(sig, await hmac(c.env.SESSION_SECRET, exp));
 }
 
+/** Acesso por automação: `Authorization: Bearer <API_TOKEN>` (segredo próprio, separado da senha). */
+async function hasApiToken(c: Context<{ Bindings: Env }>) {
+  const h = c.req.header('authorization') ?? '';
+  if (!c.env.API_TOKEN || !c.env.SESSION_SECRET || !h.startsWith('Bearer ')) return false;
+  return safeEqual(await hmac(c.env.SESSION_SECRET, h.slice(7).trim()), await hmac(c.env.SESSION_SECRET, c.env.API_TOKEN));
+}
+
 export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next) {
-  if (!(await isAuthed(c))) return c.json({ error: 'Não autenticado' }, 401);
+  if (!(await isAuthed(c)) && !(await hasApiToken(c))) return c.json({ error: 'Não autenticado' }, 401);
   await next();
 }
 

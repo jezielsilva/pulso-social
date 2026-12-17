@@ -1,11 +1,14 @@
 export interface Env {
   DB: D1Database;
-  MEDIA: R2Bucket;
-  ASSETS: Fetcher;
+  MEDIA: KVNamespace;
   APP_PASSWORD: string;
   SESSION_SECRET: string;
+  /** token fixo para automações (Claude) — opcional */
+  API_TOKEN?: string;
   META_APP_ID: string;
   META_APP_SECRET: string;
+  /** ID da configuração do Login do Facebook para Empresas (opcional) */
+  META_CONFIG_ID?: string;
   X_CLIENT_ID: string;
   X_CLIENT_SECRET: string;
   PUBLIC_URL?: string;

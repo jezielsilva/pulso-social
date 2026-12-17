@@ -15,12 +15,18 @@ export async function stepPost(env: Env, post: PostRow, base: string): Promise<P
   ).bind(t + LOCK_MS, post.id, t).run();
   if (!lock.meta.changes) return post.status;
 
-  const acc = post.account_id
-    ? await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(post.account_id).first<Account>()
-    : await env.DB.prepare('SELECT * FROM accounts WHERE network=? ORDER BY created_at LIMIT 1').bind(post.network).first<Account>();
+  // Sem conta definida só publica se existir exatamente uma conta da rede — nunca "chuta" entre várias.
+  let acc: Account | null;
+  if (post.account_id) acc = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(post.account_id).first<Account>();
+  else {
+    const { results } = await env.DB.prepare('SELECT * FROM accounts WHERE network=? LIMIT 2').bind(post.network).all<Account>();
+    acc = results.length === 1 ? results[0] : null;
+  }
 
   let r: StepResult;
-  if (!acc) r = { state: 'failed', error: `Nenhuma conta ${post.network === 'x' ? 'do X' : 'do Instagram'} conectada.`, retry: false };
+  if (!acc) r = { state: 'failed', error: post.account_id || post.network === 'x'
+    ? `A conta ${post.network === 'x' ? 'do X' : 'do Instagram'} deste post não está conectada.`
+    : 'Escolha em qual conta do Instagram este post deve sair.', retry: false };
   else if (post.network === 'x') r = await x.publishStep(env, post, acc);
   else r = await ig.publishStep(env, base, post, acc);
 

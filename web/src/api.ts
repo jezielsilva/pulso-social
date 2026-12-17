@@ -48,6 +48,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 const body = (b: unknown) => JSON.stringify(b);
+/** filtro da conta do Instagram selecionada */
+const q = (acc?: string | null) => (acc ? `&account=${encodeURIComponent(acc)}` : '');
 
 export const api = {
   me: () => req<{ authed: boolean }>('/me'),
@@ -57,13 +59,13 @@ export const api = {
   accounts: () => req<Account[]>('/accounts'),
   removeAccount: (id: string) => req(`/accounts/${id}`, { method: 'DELETE' }),
 
-  posts: (from: number, to: number) => req<Post[]>(`/posts?from=${from}&to=${to}`),
+  posts: (from: number, to: number, acc?: string | null) => req<Post[]>(`/posts?from=${from}&to=${to}${q(acc)}`),
   createPost: (p: Partial<Post>) => req<Post>('/posts', { method: 'POST', body: body(p) }),
   updatePost: (id: string, p: Partial<Post>) => req<Post>(`/posts/${id}`, { method: 'PATCH', body: body(p) }),
   deletePost: (id: string) => req(`/posts/${id}`, { method: 'DELETE' }),
   publishNow: (id: string) => req<Post>(`/posts/${id}/publish`, { method: 'POST' }),
 
-  /** Upload com progresso (XHR), devolve a referência salva no R2. */
+  /** Upload com progresso (XHR), devolve a referência salva no KV. */
   upload(file: File, onProgress?: (p: number) => void): Promise<MediaRef> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -84,15 +86,15 @@ export const api = {
   addSnippet: (title: string, b: string) => req<Snippet>('/snippets', { method: 'POST', body: body({ title, body: b }) }),
   removeSnippet: (id: string) => req(`/snippets/${id}`, { method: 'DELETE' }),
 
-  overview: (days: number) => req<Overview>(`/stats/overview?days=${days}`),
-  timeline: (days: number) => req<DailyRow[]>(`/stats/timeline?days=${days}`),
-  topPosts: (days: number, sort: string) => req<PostMetric[]>(`/stats/posts?days=${days}&sort=${sort}`),
-  formats: (days: number) => req<FormatRow[]>(`/stats/formats?days=${days}`),
-  bestTimes: () => req<BestTimes>('/stats/best-times?days=90'),
+  overview: (days: number, acc?: string | null) => req<Overview>(`/stats/overview?days=${days}${q(acc)}`),
+  timeline: (days: number, acc?: string | null) => req<DailyRow[]>(`/stats/timeline?days=${days}${q(acc)}`),
+  topPosts: (days: number, sort: string, acc?: string | null) => req<PostMetric[]>(`/stats/posts?days=${days}&sort=${sort}${q(acc)}`),
+  formats: (days: number, acc?: string | null) => req<FormatRow[]>(`/stats/formats?days=${days}${q(acc)}`),
+  bestTimes: (acc?: string | null) => req<BestTimes>(`/stats/best-times?days=90${q(acc)}`),
   refresh: () => req('/stats/refresh', { method: 'POST' }),
 
-  inbox: () => req<{ connected: boolean; comments: Comment[] }>('/inbox'),
-  reply: (id: string, message: string) => req(`/inbox/${id}/reply`, { method: 'POST', body: body({ message }) }),
+  inbox: (acc?: string | null) => req<{ connected: boolean; comments: Comment[] }>(`/inbox?x=1${q(acc)}`),
+  reply: (id: string, message: string, acc?: string | null) => req(`/inbox/${id}/reply?x=1${q(acc)}`, { method: 'POST', body: body({ message }) }),
 };
 
 export const mediaSrc = (key: string) => `/m/${key}`;

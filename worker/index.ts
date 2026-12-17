@@ -5,6 +5,8 @@ import * as ig from './instagram';
 import * as x from './x';
 import * as stats from './stats';
 import { runDue, collectAll, stepPost } from './publisher';
+import { serveStatic } from './static';
+import { putMedia, deleteMedia, serveMedia } from './media';
 
 const app = new Hono<{ Bindings: Env }>();
 const MAX_UPLOAD = 95 * 1024 * 1024; // limite de corpo de requisição do Workers no plano grátis é 100 MB
@@ -21,21 +23,8 @@ app.get('/api/me', async (c) => c.json({ authed: await isAuthed(c) }));
 
 /** Mídia pública: o Instagram baixa as imagens/vídeos daqui. A chave é aleatória e não listável. */
 app.get('/m/:key', async (c) => {
-  const range = c.req.header('range');
-  const obj = await c.env.MEDIA.get(c.req.param('key'), range ? { range: c.req.raw.headers } : undefined);
-  if (!obj) return c.notFound();
-  const h = new Headers();
-  obj.writeHttpMetadata(h);
-  h.set('etag', obj.httpEtag);
-  h.set('accept-ranges', 'bytes');
-  h.set('cache-control', 'public, max-age=31536000, immutable');
-  if (range && obj.range && 'offset' in obj.range) {
-    const start = obj.range.offset ?? 0;
-    const len = obj.range.length ?? obj.size - start;
-    h.set('content-range', `bytes ${start}-${start + len - 1}/${obj.size}`);
-    return new Response(obj.body, { status: 206, headers: h });
-  }
-  return new Response(obj.body, { headers: h });
+  const res = await serveMedia(c.env, c.req.param('key'), c.req.header('range'));
+  return res ?? c.notFound();
 });
 
 // ---------- OAuth ----------
@@ -105,15 +94,28 @@ const serialize = (p: PostRow) => ({ ...p, media: JSON.parse(p.media), thread: J
 api.get('/posts', async (c) => {
   const from = Number(c.req.query('from') ?? 0);
   const to = Number(c.req.query('to') ?? 8.64e15);
+  const account = c.req.query('account') || null;
+  // com ?account= mostra só os posts daquela conta (posts do X aparecem em todas)
   const { results } = await c.env.DB.prepare(
-    `SELECT * FROM posts WHERE (scheduled_at BETWEEN ? AND ?) OR (status='draft' AND scheduled_at IS NULL) ORDER BY COALESCE(scheduled_at, created_at)`,
-  ).bind(from, to).all<PostRow>();
+    `SELECT * FROM posts WHERE ((scheduled_at BETWEEN ?1 AND ?2) OR (status='draft' AND scheduled_at IS NULL))
+       AND (?3 IS NULL OR account_id = ?3 OR network = 'x' OR account_id IS NULL)
+     ORDER BY COALESCE(scheduled_at, created_at)`,
+  ).bind(from, to, account).all<PostRow>();
   return c.json(results.map(serialize));
 });
 
 interface PostInput {
   network: 'instagram' | 'x'; type: PostRow['type']; caption?: string; media?: MediaRef[]; thread?: string[];
   scheduled_at?: number | null; status?: 'draft' | 'scheduled'; account_id?: string | null;
+}
+
+/** Garante que a conta existe e é da mesma rede; agendar/publicar exige conta definida. */
+async function checkAccount(env: Env, b: PostInput) {
+  if (!b.account_id) return b.status === 'scheduled' ? 'Escolha a conta que vai publicar' : null;
+  const acc = await env.DB.prepare('SELECT network FROM accounts WHERE id=?').bind(b.account_id).first<{ network: string }>();
+  if (!acc) return 'Conta não encontrada';
+  if (acc.network !== b.network) return 'A conta escolhida é de outra rede';
+  return null;
 }
 
 function validate(b: PostInput) {
@@ -127,7 +129,7 @@ function validate(b: PostInput) {
 
 api.post('/posts', async (c) => {
   const b = await c.req.json<PostInput>();
-  const err = validate(b);
+  const err = validate(b) ?? (await checkAccount(c.env, b));
   if (err) return c.json({ error: err }, 400);
   const id = uid();
   const t = now();
@@ -144,7 +146,7 @@ api.patch('/posts/:id', async (c) => {
   if (!cur) return c.json({ error: 'Post não encontrado' }, 404);
   if (cur.status === 'published' || cur.status === 'processing') return c.json({ error: 'Post já publicado ou em publicação' }, 409);
   const b = { ...serialize(cur), ...(await c.req.json<Partial<PostInput>>()) } as PostInput;
-  const err = validate(b);
+  const err = validate(b) ?? (await checkAccount(c.env, b));
   if (err) return c.json({ error: err }, 400);
   await c.env.DB.prepare(
     `UPDATE posts SET account_id=?, network=?, type=?, caption=?, media=?, thread=?, scheduled_at=?, status=?, error=NULL, attempts=0, progress='{}', updated_at=? WHERE id=?`,
@@ -178,7 +180,7 @@ api.post('/media', async (c) => {
   if (file.size > MAX_UPLOAD) return c.json({ error: 'Arquivo maior que 95 MB' }, 400);
   const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
   const key = `${randomString(18)}.${ext}`;
-  await c.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  await putMedia(c.env, key, file.stream(), file.type, file.size);
   await c.env.DB.prepare('INSERT INTO media (key, name, mime, size, created_at) VALUES (?,?,?,?,?)').bind(key, file.name, file.type, file.size, now()).run();
   return c.json({ key, mime: file.type, name: file.name, size: file.size });
 });
@@ -188,7 +190,7 @@ api.get('/media', async (c) => {
 });
 api.delete('/media/:key', async (c) => {
   const key = c.req.param('key');
-  await c.env.MEDIA.delete(key);
+  await deleteMedia(c.env, key);
   await c.env.DB.prepare('DELETE FROM media WHERE key=?').bind(key).run();
   return c.json({ ok: true });
 });
@@ -209,24 +211,26 @@ api.delete('/snippets/:id', async (c) => {
 
 // Estatísticas
 const days = (c: any) => Math.min(Math.max(Number(c.req.query('days') ?? 30), 1), 3650);
-api.get('/stats/overview', async (c) => c.json(await stats.overview(c.env, days(c))));
-api.get('/stats/timeline', async (c) => c.json(await stats.timeline(c.env, days(c))));
-api.get('/stats/posts', async (c) => c.json(await stats.topPosts(c.env, days(c), c.req.query('sort') ?? 'interactions')));
-api.get('/stats/formats', async (c) => c.json(await stats.formats(c.env, days(c))));
-api.get('/stats/best-times', async (c) => c.json(await stats.bestTimes(c.env, days(c))));
+const accQ = (c: any): string | null => c.req.query('account') || null;
+api.get('/stats/overview', async (c) => c.json(await stats.overview(c.env, days(c), accQ(c))));
+api.get('/stats/timeline', async (c) => c.json(await stats.timeline(c.env, days(c), accQ(c))));
+api.get('/stats/posts', async (c) => c.json(await stats.topPosts(c.env, days(c), c.req.query('sort') ?? 'interactions', accQ(c))));
+api.get('/stats/formats', async (c) => c.json(await stats.formats(c.env, days(c), accQ(c))));
+api.get('/stats/best-times', async (c) => c.json(await stats.bestTimes(c.env, days(c), accQ(c))));
 api.post('/stats/refresh', async (c) => { await collectAll(c.env); return c.json({ ok: true }); });
 
 // Inbox (comentários do Instagram)
-async function igAcc(env: Env) {
-  return env.DB.prepare(`SELECT * FROM accounts WHERE network='instagram' ORDER BY created_at LIMIT 1`).first<Account>();
+async function igAcc(env: Env, id: string | null) {
+  const pick = await stats.igAccount(env, id);
+  return pick ? env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(pick.id).first<Account>() : null;
 }
 api.get('/inbox', async (c) => {
-  const acc = await igAcc(c.env);
+  const acc = await igAcc(c.env, accQ(c));
   if (!acc) return c.json({ connected: false, comments: [] });
   return c.json({ connected: true, comments: await ig.listComments(c.env, acc) });
 });
 api.post('/inbox/:commentId/reply', async (c) => {
-  const acc = await igAcc(c.env);
+  const acc = await igAcc(c.env, accQ(c));
   if (!acc) return c.json({ error: 'Instagram não conectado' }, 400);
   const { message } = await c.req.json<{ message: string }>();
   if (!message?.trim()) return c.json({ error: 'Escreva a resposta' }, 400);
@@ -234,6 +238,7 @@ api.post('/inbox/:commentId/reply', async (c) => {
 });
 
 app.route('/api', api);
+app.get('*', (c) => (/^\/(api|auth|m)(\/|$)/.test(c.req.path) ? c.notFound() : serveStatic(c.req.raw)));
 
 export default {
   fetch: app.fetch,

@@ -15,13 +15,14 @@ const TYPES: { t: PostType; label: string; icon: string }[] = [
 interface Upload { id: string; file?: File; preview: string; ref?: MediaRef; progress: number; error?: string }
 
 export function Composer({ open, seed, onClose }: { open: boolean; seed: ComposerSeed; onClose: () => void }) {
-  const { toast, bump, best, accounts } = useApp();
+  const { toast, bump, best, accounts, account } = useApp();
   const [type, setType] = useState<PostType>('feed');
   const [caption, setCaption] = useState('');
   const [thread, setThread] = useState<string[]>([]);
   const [items, setItems] = useState<Upload[]>([]);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [igAcc, setIgAcc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [snips, setSnips] = useState<Snippet[] | null>(null);
@@ -35,6 +36,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     const p = seed.post;
     const at = p?.scheduled_at ? new Date(p.scheduled_at) : seed.at ?? new Date(Date.now() + 3600_000);
     setType(p?.type ?? seed.type ?? 'feed');
+    setIgAcc(p?.network === 'instagram' && p.account_id ? p.account_id : account?.id ?? null);
     setCaption(p?.caption ?? '');
     setThread(p?.thread ?? []);
     setItems((p?.media ?? []).map((m) => ({ id: m.key, preview: mediaSrc(m.key), ref: m, progress: 1 })));
@@ -48,7 +50,11 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   const limit = isX ? 280 : 2200;
   const maxItems = isX ? 4 : type === 'carousel' ? 10 : 1;
   const network = isX ? 'x' : 'instagram';
-  const connected = accounts.some((a) => a.network === network);
+  const igList = accounts.filter((a) => a.network === 'instagram');
+  const xAcc = accounts.find((a) => a.network === 'x') ?? null;
+  // cada post sai por UMA conta: a escolhida aqui (Instagram) ou a conta do X
+  const accountId = isX ? xAcc?.id ?? null : igList.some((a) => a.id === igAcc) ? igAcc : null;
+  const connected = !!accountId;
 
   function addFiles(files: FileList | File[]) {
     const list = [...files].slice(0, Math.max(0, maxItems - items.length));
@@ -71,12 +77,12 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     if (type === 'carousel' && media.length < 2 && mode !== 'draft') return setErr('Carrossel precisa de pelo menos 2 itens.');
     if ((type === 'reel') && media.some((m) => !m.mime.startsWith('video/'))) return setErr('Reel precisa de um vídeo.');
     if (isX && [caption, ...thread].some((t) => [...t].length > 280)) return setErr('Algum post passa de 280 caracteres.');
-    if (mode !== 'draft' && !connected) return setErr(`Conecte sua conta ${isX ? 'do X' : 'do Instagram'} em Ajustes.`);
+    if (mode !== 'draft' && !connected) return setErr(isX ? 'Conecte sua conta do X em Ajustes.' : igList.length ? 'Escolha a conta do Instagram.' : 'Conecte uma conta do Instagram em Ajustes.');
     const at = new Date(`${date}T${time}`);
     if (mode === 'schedule' && (isNaN(+at) || +at < Date.now() - 60_000)) return setErr('Escolha uma data e hora no futuro.');
 
     const payload: Partial<Post> = {
-      network, type, caption, media, thread: isX ? thread.filter((t) => t.trim()) : [],
+      network, type, account_id: accountId, caption, media, thread: isX ? thread.filter((t) => t.trim()) : [],
       scheduled_at: mode === 'draft' ? (isNaN(+at) ? null : +at) : +at,
       status: mode === 'schedule' ? 'scheduled' : 'draft',
     };
@@ -134,6 +140,16 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
                 <button key={x.t} className={type === x.t ? 'on' : ''} onClick={() => setType(x.t)}><Icon name={x.icon} />{x.label}</button>
               ))}
             </div>
+
+            {!isX && igList.length > 0 && (
+              <div className="accpick" role="radiogroup" aria-label="Publicar na conta">
+                {igList.map((a) => (
+                  <button key={a.id} role="radio" aria-checked={igAcc === a.id} className={igAcc === a.id ? 'on' : ''} onClick={() => setIgAcc(a.id)}>
+                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="ig" size={14} />}</span>@{a.username}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div
               className={`drop ${over ? 'over' : ''}`}

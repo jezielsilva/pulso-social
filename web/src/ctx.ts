@@ -11,6 +11,9 @@ export interface AppCtx {
   openSettings: () => void;
   toast: (msg: string, err?: boolean) => void;
   accounts: Account[];
+  /** conta do Instagram selecionada no topo (filtra Início, Agenda, Analytics e Comentários) */
+  account: Account | null;
+  setAccount: (id: string) => void;
   best: BestTimes | null;
   /** muda quando um post é criado/alterado, para as telas recarregarem */
   version: number;
