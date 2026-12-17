@@ -7,6 +7,8 @@ export interface Env {
   API_TOKEN?: string;
   META_APP_ID: string;
   META_APP_SECRET: string;
+  /** ID da configuração do Login do Facebook para Empresas (opcional) */
+  META_CONFIG_ID?: string;
   X_CLIENT_ID: string;
   X_CLIENT_SECRET: string;
   PUBLIC_URL?: string;
