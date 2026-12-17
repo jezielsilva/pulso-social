@@ -9,14 +9,20 @@ function parts(ts: number, tz: string) {
   return { wd, hour };
 }
 
-async function igAccount(env: Env) {
-  return env.DB.prepare(`SELECT id, username, avatar FROM accounts WHERE network='instagram' ORDER BY created_at LIMIT 1`)
+/** Conta do Instagram escolhida no app (ou a primeira conectada, se nenhuma for informada). */
+export async function igAccount(env: Env, id?: string | null) {
+  const cols = 'id, username, avatar';
+  if (id) {
+    const a = await env.DB.prepare(`SELECT ${cols} FROM accounts WHERE id=? AND network='instagram'`).bind(id).first<{ id: string; username: string; avatar: string }>();
+    if (a) return a;
+  }
+  return env.DB.prepare(`SELECT ${cols} FROM accounts WHERE network='instagram' ORDER BY created_at LIMIT 1`)
     .first<{ id: string; username: string; avatar: string }>();
 }
 
 /** Cards da tela inicial e do topo do Analytics, comparando com o período anterior. */
-export async function overview(env: Env, days: number) {
-  const acc = await igAccount(env);
+export async function overview(env: Env, days: number, accountId?: string | null) {
+  const acc = await igAccount(env, accountId);
   if (!acc) return { connected: false };
   const since = new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
   const prev = new Date(Date.now() - 2 * days * DAY).toISOString().slice(0, 10);
@@ -41,8 +47,8 @@ export async function overview(env: Env, days: number) {
   };
 }
 
-export async function timeline(env: Env, days: number) {
-  const acc = await igAccount(env);
+export async function timeline(env: Env, days: number, accountId?: string | null) {
+  const acc = await igAccount(env, accountId);
   if (!acc) return [];
   const since = new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
@@ -51,28 +57,33 @@ export async function timeline(env: Env, days: number) {
   return results;
 }
 
-export async function topPosts(env: Env, days: number, sort: string) {
+export async function topPosts(env: Env, days: number, sort: string, accountId?: string | null) {
+  const acc = await igAccount(env, accountId);
+  if (!acc) return [];
   const col = ['interactions', 'reach', 'views', 'saved', 'shares', 'likes', 'comments'].includes(sort) ? sort : 'interactions';
   const { results } = await env.DB.prepare(
-    `SELECT * FROM post_metrics WHERE posted_at >= ? ORDER BY ${col} DESC LIMIT 20`,
-  ).bind(Date.now() - days * DAY).all();
+    `SELECT * FROM post_metrics WHERE account_id=? AND posted_at >= ? ORDER BY ${col} DESC LIMIT 20`,
+  ).bind(acc.id, Date.now() - days * DAY).all();
   return results;
 }
 
 /** Interações médias por formato (Reels, Carrossel, Feed). */
-export async function formats(env: Env, days: number) {
+export async function formats(env: Env, days: number, accountId?: string | null) {
+  const acc = await igAccount(env, accountId);
+  if (!acc) return [];
   const { results } = await env.DB.prepare(
     `SELECT CASE WHEN product_type='REELS' THEN 'Reels' WHEN media_type='CAROUSEL_ALBUM' THEN 'Carrossel' ELSE 'Feed' END fmt,
        COUNT(*) n, SUM(interactions) interactions, AVG(interactions) avg_interactions, AVG(reach) avg_reach
-     FROM post_metrics WHERE posted_at >= ? GROUP BY fmt ORDER BY interactions DESC`,
-  ).bind(Date.now() - days * DAY).all();
+     FROM post_metrics WHERE account_id=? AND posted_at >= ? GROUP BY fmt ORDER BY interactions DESC`,
+  ).bind(acc.id, Date.now() - days * DAY).all();
   return results;
 }
 
 /** Mapa de calor 7×24 com média de interações por post em cada dia/hora (fuso do usuário). */
-export async function bestTimes(env: Env, days = 90) {
-  const { results } = await env.DB.prepare('SELECT posted_at, interactions, reach FROM post_metrics WHERE posted_at >= ?')
-    .bind(Date.now() - days * DAY).all<{ posted_at: number; interactions: number; reach: number }>();
+export async function bestTimes(env: Env, days = 90, accountId?: string | null) {
+  const acc = await igAccount(env, accountId);
+  const { results } = await env.DB.prepare('SELECT posted_at, interactions, reach FROM post_metrics WHERE account_id=? AND posted_at >= ?')
+    .bind(acc?.id ?? '', Date.now() - days * DAY).all<{ posted_at: number; interactions: number; reach: number }>();
   const sum = Array.from({ length: 7 }, () => Array(24).fill(0));
   const cnt = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const r of results) {

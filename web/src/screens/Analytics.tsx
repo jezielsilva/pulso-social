@@ -22,15 +22,16 @@ function Delta({ cur, prev }: { cur: number; prev: number }) {
 }
 
 export function Analytics() {
-  const { version, toast, best } = useApp();
+  const { version, toast, best, account } = useApp();
+  const acc = account?.id ?? null;
   const [days, setDays] = useState(30);
   const [metric, setMetric] = useState<(typeof METRICS)[number]['k']>('interactions');
   const [sort, setSort] = useState('interactions');
   const [refreshing, setRefreshing] = useState(false);
-  const ov = useLoad(() => api.overview(days), [days, version]);
-  const tl = useLoad(() => api.timeline(days), [days, version]);
-  const fm = useLoad(() => api.formats(days), [days, version]);
-  const tp = useLoad(() => api.topPosts(days, sort), [days, sort, version]);
+  const ov = useLoad(() => api.overview(days, acc), [days, version, acc]);
+  const tl = useLoad(() => api.timeline(days, acc), [days, version, acc]);
+  const fm = useLoad(() => api.formats(days, acc), [days, version, acc]);
+  const tp = useLoad(() => api.topPosts(days, sort, acc), [days, sort, version, acc]);
 
   const o = ov.data;
   const cur = o?.current, prev = o?.previous;

@@ -3,6 +3,8 @@ export interface Env {
   MEDIA: KVNamespace;
   APP_PASSWORD: string;
   SESSION_SECRET: string;
+  /** token fixo para automações (Claude) — opcional */
+  API_TOKEN?: string;
   META_APP_ID: string;
   META_APP_SECRET: string;
   X_CLIENT_ID: string;

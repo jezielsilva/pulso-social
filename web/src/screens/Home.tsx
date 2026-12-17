@@ -5,15 +5,16 @@ import { Ring, Spark } from '../components/Charts';
 import { STATUS_LABEL, TYPE_LABEL, addDays, compact, greeting, hhmm, startOfDay, useCountUp, useLoad } from '../util';
 
 export function Home() {
-  const { compose, go, openSettings, toggleTheme, accounts, version } = useApp();
-  const ov = useLoad(() => api.overview(7), [version]);
-  const tl = useLoad(() => api.timeline(30), [version]);
+  const { compose, go, openSettings, toggleTheme, accounts, account, version } = useApp();
+  const acc = account?.id ?? null;
+  const ov = useLoad(() => api.overview(7, acc), [version, acc]);
+  const tl = useLoad(() => api.timeline(30, acc), [version, acc]);
   const today = startOfDay(new Date());
-  const queue = useLoad(() => api.posts(+today, +addDays(today, 2)), [version]);
-  const month = useLoad(() => api.posts(+addDays(today, -today.getDate() + 1), +addDays(today, 32)), [version]);
-  const top = useLoad(() => api.topPosts(7, 'interactions'), [version]);
+  const queue = useLoad(() => api.posts(+today, +addDays(today, 2), acc), [version, acc]);
+  const month = useLoad(() => api.posts(+addDays(today, -today.getDate() + 1), +addDays(today, 32), acc), [version, acc]);
+  const top = useLoad(() => api.topPosts(7, 'interactions', acc), [version, acc]);
 
-  const ig = accounts.find((a) => a.network === 'instagram');
+  const ig = account;
   const xAcc = accounts.find((a) => a.network === 'x');
   const followers = useCountUp(ov.data?.followers ?? 0);
   const o = ov.data;

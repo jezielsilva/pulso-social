@@ -249,6 +249,14 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .skeleton{background:linear-gradient(90deg,var(--surface) 0%,var(--surface2) 50%,var(--surface) 100%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:var(--r-md)}
 @keyframes sk{to{background-position:-200% 0}}
 
+.accbar,.accpick{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:16px}
+.accbar::-webkit-scrollbar,.accpick::-webkit-scrollbar{display:none}
+.accbar button,.accpick button{display:flex;align-items:center;gap:8px;flex:none;padding:6px 14px 6px 6px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--muted);transition:border-color .2s,color .2s}
+.accbar button.on,.accpick button.on{color:var(--fg);border-color:var(--magenta);box-shadow:0 0 0 1px var(--magenta) inset}
+.accbar .av,.accpick .av{width:26px;height:26px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--grad-hero);color:#fff}
+.accbar .av img,.accpick .av img{width:100%;height:100%;object-fit:cover}
+.accpick{margin:4px 0 12px}
+
 /* ---------- layout adaptável: tablet e desktop ---------- */
 .nav .brand,.nav .side-only,.fab span{display:none}
 @media (min-width:700px){

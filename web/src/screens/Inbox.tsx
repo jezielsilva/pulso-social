@@ -13,7 +13,9 @@ function ago(ts: string) {
 
 export function Inbox() {
   const [filter, setFilter] = useState<'open' | 'all'>('open');
-  const inbox = useLoad(() => api.inbox(), []);
+  const { account } = useApp();
+  const acc = account?.id ?? null;
+  const inbox = useLoad(() => api.inbox(acc), [acc]);
   const list = (inbox.data?.comments ?? []).filter((c) => filter === 'all' || !c.answered);
 
   return (
@@ -40,14 +42,14 @@ export function Inbox() {
 }
 
 function CommentCard({ c, onDone }: { c: Comment; onDone: () => void }) {
-  const { toast } = useApp();
+  const { toast, account } = useApp();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
     setBusy(true);
-    try { await api.reply(c.id, text); toast('Resposta enviada'); setText(''); onDone(); }
+    try { await api.reply(c.id, text, account?.id ?? null); toast('Resposta enviada'); setText(''); onDone(); }
     catch (err) { toast((err as Error).message, true); } finally { setBusy(false); }
   }
   return (

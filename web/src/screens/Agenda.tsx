@@ -10,7 +10,8 @@ const slotOf = (ts: number) => Math.max(6, new Date(ts).getHours());
 const dotColor = (p: Post) => (p.network === 'x' ? 'var(--fg)' : p.status === 'error' ? 'var(--red)' : 'var(--magenta)');
 
 export function Agenda() {
-  const { compose, version, best } = useApp();
+  const { compose, version, best, account } = useApp();
+  const acc = account?.id ?? null;
   const [view, setView] = useState<'day' | 'month' | 'list'>('day');
   const [sel, setSel] = useState(startOfDay(new Date()));
   const [monthAnchor, setMonthAnchor] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -19,7 +20,7 @@ export function Agenda() {
   const range = view === 'month'
     ? [monthAnchor, new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 1)]
     : view === 'list' ? [startOfDay(new Date()), addDays(new Date(), 60)] : [weekStart, addDays(weekStart, 7)];
-  const posts = useLoad(() => api.posts(+range[0], +range[1]), [version, +range[0], +range[1]]);
+  const posts = useLoad(() => api.posts(+range[0], +range[1], acc), [version, +range[0], +range[1], acc]);
   const list = posts.data ?? [];
 
   const byDay = useMemo(() => {
