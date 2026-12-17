@@ -112,11 +112,13 @@ export function App() {
         </div>
       </main>
       <nav className="nav" aria-label="Navegação">
+        <div className="brand" aria-hidden="true"><i><Icon name="chart" /></i>Pulso</div>
         {navItem('home', 'home', 'Início')}
         {navItem('cal', 'cal', 'Agenda')}
-        <button className="fab" onClick={() => ctx.compose()} aria-label="Criar post"><Icon name="plus" /></button>
+        <button className="fab" onClick={() => ctx.compose()} aria-label="Criar post"><Icon name="plus" /><span>Criar post</span></button>
         {navItem('stats', 'chart', 'Analytics')}
         {navItem('inbox', 'inbox', 'Comentários')}
+        <button className="side-only" onClick={() => setSettings(true)}><Icon name="gear" />Ajustes</button>
       </nav>
       <Composer open={composer.open} seed={composer.seed} onClose={() => setComposer((c) => ({ ...c, open: false }))} />
       <Settings open={settings} onClose={() => setSettings(false)} onAccounts={loadAccounts} />
