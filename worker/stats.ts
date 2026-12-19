@@ -9,11 +9,11 @@ function parts(ts: number, tz: string) {
   return { wd, hour };
 }
 
-/** Conta do Instagram escolhida no app (ou a primeira conectada, se nenhuma for informada). */
+/** Conta escolhida (Instagram ou Threads) ou, sem id, o primeiro Instagram conectado. */
 export async function igAccount(env: Env, id?: string | null) {
   const cols = 'id, username, avatar';
   if (id) {
-    const a = await env.DB.prepare(`SELECT ${cols} FROM accounts WHERE id=? AND network='instagram'`).bind(id).first<{ id: string; username: string; avatar: string }>();
+    const a = await env.DB.prepare(`SELECT ${cols} FROM accounts WHERE id=? AND network IN ('instagram','threads')`).bind(id).first<{ id: string; username: string; avatar: string }>();
     if (a) return a;
   }
   return env.DB.prepare(`SELECT ${cols} FROM accounts WHERE network='instagram' ORDER BY created_at LIMIT 1`)

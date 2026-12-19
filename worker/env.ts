@@ -9,6 +9,9 @@ export interface Env {
   META_APP_SECRET: string;
   /** ID da configuração do Login do Facebook para Empresas (opcional) */
   META_CONFIG_ID?: string;
+  /** App ID/segredo do caso de uso Threads no app da Meta (diferentes dos do Facebook) */
+  THREADS_APP_ID?: string;
+  THREADS_APP_SECRET?: string;
   X_CLIENT_ID: string;
   X_CLIENT_SECRET: string;
   PUBLIC_URL?: string;
@@ -18,7 +21,7 @@ export interface Env {
 
 export interface Account {
   id: string;
-  network: 'instagram' | 'x';
+  network: Network;
   external_id: string;
   username: string | null;
   name: string | null;
@@ -29,7 +32,8 @@ export interface Account {
   created_at: number;
 }
 
-export type PostType = 'feed' | 'carousel' | 'reel' | 'story' | 'x';
+export type Network = 'instagram' | 'x' | 'threads';
+export type PostType = 'feed' | 'carousel' | 'reel' | 'story' | 'x' | 'threads';
 export type PostStatus = 'draft' | 'scheduled' | 'processing' | 'published' | 'error';
 
 export interface MediaRef {
@@ -40,7 +44,7 @@ export interface MediaRef {
 export interface PostRow {
   id: string;
   account_id: string | null;
-  network: 'instagram' | 'x';
+  network: Network;
   type: PostType;
   caption: string;
   media: string;

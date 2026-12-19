@@ -1,6 +1,7 @@
 import { type Env, type Account, type PostRow, type StepResult, now, publicUrl } from './env';
 import * as ig from './instagram';
 import * as x from './x';
+import * as th from './threads';
 
 const MAX_RETRIES = 5;      // falhas temporárias (rate limit, 5xx)
 const MAX_TICKS = 90;       // etapas aguardando processamento (~90 min de vídeo)
@@ -24,10 +25,12 @@ export async function stepPost(env: Env, post: PostRow, base: string): Promise<P
   }
 
   let r: StepResult;
+  const label = { instagram: 'do Instagram', x: 'do X', threads: 'do Threads' }[post.network];
   if (!acc) r = { state: 'failed', error: post.account_id || post.network === 'x'
-    ? `A conta ${post.network === 'x' ? 'do X' : 'do Instagram'} deste post não está conectada.`
-    : 'Escolha em qual conta do Instagram este post deve sair.', retry: false };
+    ? `A conta ${label} deste post não está conectada.`
+    : `Escolha em qual conta ${label} este post deve sair.`, retry: false };
   else if (post.network === 'x') r = await x.publishStep(env, post, acc);
+  else if (post.network === 'threads') r = await th.publishStep(env, base, post, acc);
   else r = await ig.publishStep(env, base, post, acc);
 
   const attempts = post.attempts + 1;
@@ -66,9 +69,9 @@ export async function runDue(env: Env) {
 }
 
 export async function collectAll(env: Env) {
-  const { results } = await env.DB.prepare(`SELECT * FROM accounts WHERE network='instagram'`).all<Account>();
+  const { results } = await env.DB.prepare(`SELECT * FROM accounts WHERE network IN ('instagram','threads')`).all<Account>();
   for (const a of results) {
-    try { await ig.collectAccount(env, a); } catch (e) { console.error('collect', a.id, e); }
+    try { await (a.network === 'threads' ? th.collectAccount(env, a) : ig.collectAccount(env, a)); } catch (e) { console.error('collect', a.id, e); }
   }
   await env.DB.prepare('DELETE FROM oauth_state WHERE created_at < ?').bind(now() - 3600_000).run();
 }

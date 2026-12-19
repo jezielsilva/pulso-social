@@ -24,6 +24,7 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
 
   const igs = accounts.filter((a) => a.network === 'instagram');
   const x = accounts.find((a) => a.network === 'x');
+  const ths = accounts.filter((a) => a.network === 'threads');
 
   return (
     <>
@@ -45,6 +46,18 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
             <div className="avatar" style={{ width: 38, height: 38 }}><Icon name="ig" /></div>
             <div className="t"><b>{igs.length ? 'Adicionar / atualizar Instagram' : 'Instagram'}</b><small>Traz todas as contas Profissionais ligadas às suas Páginas</small></div>
             <a className="btn" href="/auth/meta/start" style={{ padding: '8px 14px' }}>{igs.length ? 'Sincronizar' : 'Conectar'}</a>
+          </div>
+          {ths.map((a) => (
+            <div className="row" key={a.id}>
+              <div className="avatar" style={{ width: 38, height: 38 }}>{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="at" />}</div>
+              <div className="t"><b>Threads</b><small>@{a.username}</small></div>
+              <button className="btn danger" style={{ padding: '8px 12px' }} onClick={() => confirm(`Desconectar @${a.username} do Threads?`) && disconnect(a.id)}>Sair</button>
+            </div>
+          ))}
+          <div className="row">
+            <div className="avatar" style={{ width: 38, height: 38 }}><Icon name="at" /></div>
+            <div className="t"><b>{ths.length ? 'Adicionar Threads' : 'Threads'}</b><small>Uma conta por vez: entre no Threads com o perfil desejado antes</small></div>
+            <a className="btn" href="/auth/threads/start" style={{ padding: '8px 14px' }}>Conectar</a>
           </div>
           {[{ net: 'x', acc: x, label: 'X', icon: 'x', href: '/auth/x/start' }].map((r) => (
             <div className="row" key={r.net}>

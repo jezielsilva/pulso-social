@@ -3,6 +3,7 @@ import { type Env, type Account, type PostRow, type MediaRef, uid, now, publicUr
 import { login, logout, isAuthed, requireAuth, randomString, sha256b64url } from './auth';
 import * as ig from './instagram';
 import * as x from './x';
+import * as th from './threads';
 import * as stats from './stats';
 import { runDue, collectAll, stepPost } from './publisher';
 import { serveStatic } from './static';
@@ -52,6 +53,28 @@ app.get('/auth/meta/callback', async (c) => {
   return c.redirect('/?conectar=instagram');
 });
 
+app.get('/auth/threads/start', async (c) => {
+  if (!(await isAuthed(c))) return c.redirect('/');
+  if (!c.env.THREADS_APP_ID || !c.env.THREADS_APP_SECRET) return c.redirect('/?conectar=erro&msg=' + encodeURIComponent('Configure THREADS_APP_ID e THREADS_APP_SECRET.'));
+  const state = randomString(16);
+  await c.env.DB.prepare('INSERT INTO oauth_state (state, created_at) VALUES (?, ?)').bind(state, now()).run();
+  return c.redirect(th.authUrl(c.env, publicUrl(c.env, c.req.raw), state));
+});
+
+app.get('/auth/threads/callback', async (c) => {
+  const { code, state, error_description } = c.req.query();
+  if (!code) return c.redirect(`/?conectar=erro&msg=${encodeURIComponent(error_description ?? 'cancelado')}`);
+  const ok = await c.env.DB.prepare('DELETE FROM oauth_state WHERE state=? RETURNING state').bind(state).first();
+  if (!ok) return c.redirect('/?conectar=erro&msg=estado-invalido');
+  const a = await th.exchangeCode(c.env, publicUrl(c.env, c.req.raw), code.replace(/#_$/, ''));
+  await c.env.DB.prepare(
+    `INSERT INTO accounts (id, network, external_id, username, name, avatar, access_token, token_expires_at, created_at) VALUES (?, 'threads', ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(network, external_id) DO UPDATE SET username=excluded.username, name=excluded.name, avatar=excluded.avatar,
+       access_token=excluded.access_token, token_expires_at=excluded.token_expires_at`,
+  ).bind(uid(), a.external_id, a.username, a.name, a.avatar, a.access_token, a.token_expires_at, now()).run();
+  return c.redirect('/?conectar=threads');
+});
+
 app.get('/auth/x/start', async (c) => {
   if (!(await isAuthed(c))) return c.redirect('/');
   const state = randomString(16);
@@ -95,17 +118,17 @@ api.get('/posts', async (c) => {
   const from = Number(c.req.query('from') ?? 0);
   const to = Number(c.req.query('to') ?? 8.64e15);
   const account = c.req.query('account') || null;
-  // com ?account= mostra só os posts daquela conta (posts do X aparecem em todas)
+  // com ?account= mostra só os posts daquela conta (X e Threads aparecem em todas)
   const { results } = await c.env.DB.prepare(
     `SELECT * FROM posts WHERE ((scheduled_at BETWEEN ?1 AND ?2) OR (status='draft' AND scheduled_at IS NULL))
-       AND (?3 IS NULL OR account_id = ?3 OR network = 'x' OR account_id IS NULL)
+       AND (?3 IS NULL OR account_id = ?3 OR network IN ('x','threads') OR account_id IS NULL)
      ORDER BY COALESCE(scheduled_at, created_at)`,
   ).bind(from, to, account).all<PostRow>();
   return c.json(results.map(serialize));
 });
 
 interface PostInput {
-  network: 'instagram' | 'x'; type: PostRow['type']; caption?: string; media?: MediaRef[]; thread?: string[];
+  network: PostRow['network']; type: PostRow['type']; caption?: string; media?: MediaRef[]; thread?: string[];
   scheduled_at?: number | null; status?: 'draft' | 'scheduled'; account_id?: string | null;
 }
 
@@ -119,8 +142,10 @@ async function checkAccount(env: Env, b: PostInput) {
 }
 
 function validate(b: PostInput) {
-  if (!['instagram', 'x'].includes(b.network)) return 'Rede inválida';
+  if (!['instagram', 'x', 'threads'].includes(b.network)) return 'Rede inválida';
   if (b.network === 'x' && b.type !== 'x') return 'Tipo inválido para o X';
+  if (b.network === 'threads' && b.type !== 'threads') return 'Tipo inválido para o Threads';
+  if (b.network === 'threads' && [b.caption ?? '', ...(b.thread ?? [])].some((t) => [...t].length > 500)) return 'Algum post do Threads passa de 500 caracteres';
   if (b.network === 'instagram' && !['feed', 'carousel', 'reel', 'story'].includes(b.type)) return 'Tipo inválido para o Instagram';
   if (b.status === 'scheduled' && !b.scheduled_at) return 'Escolha data e hora';
   if ((b.caption ?? '').length > 2200) return 'Legenda passa de 2.200 caracteres';

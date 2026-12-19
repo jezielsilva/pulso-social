@@ -71,7 +71,7 @@ export function App() {
     const q = new URLSearchParams(location.search);
     const c = q.get('conectar');
     if (c) {
-      toast(c === 'erro' ? `Não conectou: ${q.get('msg') ?? ''}` : `${c === 'x' ? 'X' : 'Instagram'} conectado!`, c === 'erro');
+      toast(c === 'erro' ? `Não conectou: ${q.get('msg') ?? ''}` : `${c === 'x' ? 'X' : c === 'threads' ? 'Threads' : 'Instagram'} conectado!`, c === 'erro');
       history.replaceState(null, '', '/');
     }
   }, [authed, loadAccounts, toast]);

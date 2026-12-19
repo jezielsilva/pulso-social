@@ -9,6 +9,7 @@ const TYPES: { t: PostType; label: string; icon: string }[] = [
   { t: 'carousel', label: 'Carrossel', icon: 'car' },
   { t: 'reel', label: 'Reel', icon: 'reel' },
   { t: 'story', label: 'Story', icon: 'story' },
+  { t: 'threads', label: 'Threads', icon: 'at' },
   { t: 'x', label: 'X', icon: 'x' },
 ];
 
@@ -36,7 +37,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     const p = seed.post;
     const at = p?.scheduled_at ? new Date(p.scheduled_at) : seed.at ?? new Date(Date.now() + 3600_000);
     setType(p?.type ?? seed.type ?? 'feed');
-    setIgAcc(p?.network === 'instagram' && p.account_id ? p.account_id : account?.id ?? null);
+    setIgAcc(p?.account_id ?? account?.id ?? null);
     setCaption(p?.caption ?? '');
     setThread(p?.thread ?? []);
     setItems((p?.media ?? []).map((m) => ({ id: m.key, preview: mediaSrc(m.key), ref: m, progress: 1 })));
@@ -47,13 +48,17 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   }, [open, seed]);
 
   const isX = type === 'x';
-  const limit = isX ? 280 : 2200;
-  const maxItems = isX ? 4 : type === 'carousel' ? 10 : 1;
-  const network = isX ? 'x' : 'instagram';
-  const igList = accounts.filter((a) => a.network === 'instagram');
+  const isTh = type === 'threads';
+  const isText = isX || isTh; // redes de texto: mídia opcional e sequência (thread)
+  const limit = isX ? 280 : isTh ? 500 : 2200;
+  const maxItems = isX ? 4 : isTh ? 20 : type === 'carousel' ? 10 : 1;
+  const network = isX ? 'x' : isTh ? 'threads' : 'instagram';
+  const netLabel = isX ? 'X' : isTh ? 'Threads' : 'Instagram';
+  const igList = accounts.filter((a) => a.network === network);
   const xAcc = accounts.find((a) => a.network === 'x') ?? null;
-  // cada post sai por UMA conta: a escolhida aqui (Instagram) ou a conta do X
-  const accountId = isX ? xAcc?.id ?? null : igList.some((a) => a.id === igAcc) ? igAcc : null;
+  // cada post sai por UMA conta: a escolhida aqui (Instagram/Threads) ou a conta do X
+  const pick = igList.find((a) => a.id === igAcc) ?? (isTh ? igList.find((a) => a.username === account?.username) ?? (igList.length === 1 ? igList[0] : undefined) : undefined);
+  const accountId = isX ? xAcc?.id ?? null : pick?.id ?? null;
   const connected = !!accountId;
 
   function addFiles(files: FileList | File[]) {
@@ -73,16 +78,16 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     setErr(null);
     if (uploading) return setErr('Espere o upload terminar.');
     const media = items.filter((u) => u.ref).map((u) => u.ref!);
-    if (!isX && !media.length && mode !== 'draft') return setErr('Adicione uma foto ou vídeo.');
+    if (!isText && !media.length && mode !== 'draft') return setErr('Adicione uma foto ou vídeo.');
     if (type === 'carousel' && media.length < 2 && mode !== 'draft') return setErr('Carrossel precisa de pelo menos 2 itens.');
     if ((type === 'reel') && media.some((m) => !m.mime.startsWith('video/'))) return setErr('Reel precisa de um vídeo.');
-    if (isX && [caption, ...thread].some((t) => [...t].length > 280)) return setErr('Algum post passa de 280 caracteres.');
-    if (mode !== 'draft' && !connected) return setErr(isX ? 'Conecte sua conta do X em Ajustes.' : igList.length ? 'Escolha a conta do Instagram.' : 'Conecte uma conta do Instagram em Ajustes.');
+    if (isText && [caption, ...thread].some((t) => [...t].length > limit)) return setErr(`Algum post passa de ${limit} caracteres.`);
+    if (mode !== 'draft' && !connected) return setErr(isX ? 'Conecte sua conta do X em Ajustes.' : igList.length ? `Escolha a conta do ${netLabel}.` : `Conecte uma conta do ${netLabel} em Ajustes.`);
     const at = new Date(`${date}T${time}`);
     if (mode === 'schedule' && (isNaN(+at) || +at < Date.now() - 60_000)) return setErr('Escolha uma data e hora no futuro.');
 
     const payload: Partial<Post> = {
-      network, type, account_id: accountId, caption, media, thread: isX ? thread.filter((t) => t.trim()) : [],
+      network, type, account_id: accountId, caption, media, thread: isText ? thread.filter((t) => t.trim()) : [],
       scheduled_at: mode === 'draft' ? (isNaN(+at) ? null : +at) : +at,
       status: mode === 'schedule' ? 'scheduled' : 'draft',
     };
@@ -92,7 +97,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
       if (mode === 'now') {
         p = await api.publishNow(p.id);
         if (p.status === 'error') { setErr(p.error); bump(); return; }
-        toast(p.status === 'published' ? 'Publicado!' : 'Enviado. O Instagram está processando o vídeo.');
+        toast(p.status === 'published' ? 'Publicado!' : `Enviado. O ${netLabel} está processando a mídia.`);
       } else {
         toast(mode === 'draft' ? 'Rascunho salvo' : `Agendado para ${at.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${time}`);
       }
@@ -144,8 +149,8 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
             {!isX && igList.length > 0 && (
               <div className="accpick" role="radiogroup" aria-label="Publicar na conta">
                 {igList.map((a) => (
-                  <button key={a.id} role="radio" aria-checked={igAcc === a.id} className={igAcc === a.id ? 'on' : ''} onClick={() => setIgAcc(a.id)}>
-                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="ig" size={14} />}</span>@{a.username}
+                  <button key={a.id} role="radio" aria-checked={pick?.id === a.id} className={pick?.id === a.id ? 'on' : ''} onClick={() => setIgAcc(a.id)}>
+                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name={isTh ? 'at' : 'ig'} size={14} />}</span>@{a.username}
                   </button>
                 ))}
               </div>
@@ -170,32 +175,32 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
                   ))}
                 </div>
               )}
-              {items.length < maxItems && <span>{items.length ? '+ adicionar' : `Toque ou arraste ${type === 'reel' ? 'um vídeo' : isX ? 'até 4 imagens' : type === 'carousel' ? '2 a 10 fotos/vídeos' : 'uma foto ou vídeo'}`}</span>}
+              {items.length < maxItems && <span>{items.length ? '+ adicionar' : `Toque ou arraste ${type === 'reel' ? 'um vídeo' : isX ? 'até 4 imagens' : isTh ? 'fotos/vídeos (opcional)' : type === 'carousel' ? '2 a 10 fotos/vídeos' : 'uma foto ou vídeo'}`}</span>}
               <input ref={fileRef} type="file" hidden multiple={maxItems > 1}
-                accept={isX ? 'image/jpeg,image/png,image/gif,image/webp' : type === 'reel' ? 'video/mp4,video/quicktime' : 'image/jpeg,image/png,video/mp4,video/quicktime'}
+                accept={isX ? 'image/jpeg,image/png,image/gif,image/webp' : isTh ? 'image/jpeg,image/png,video/mp4,video/quicktime' : type === 'reel' ? 'video/mp4,video/quicktime' : 'image/jpeg,image/png,video/mp4,video/quicktime'}
                 onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
             </div>
 
             {type !== 'story' && (
               <div className="field">
-                <textarea id="caption" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder={isX ? 'O que está acontecendo?' : 'Escreva a legenda…'} />
+                <textarea id="caption" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder={isText ? 'O que está acontecendo?' : 'Escreva a legenda…'} />
                 <div className="tools">
                   <button className="pill" onClick={() => setSnips(snips ? null : [])}><Icon name="hash" size={14} />Textos salvos</button>
-                  {isX && <button className="pill" onClick={() => setThread((t) => [...t, ''])}><Icon name="plus" size={14} />Thread</button>}
+                  {isText && <button className="pill" onClick={() => setThread((t) => [...t, ''])}><Icon name="plus" size={14} />Thread</button>}
                   <span className={`count ${count > limit ? 'over' : ''}`}>{count}/{limit}</span>
                 </div>
                 {snips && <SnippetPicker onPick={(s) => { setCaption((c) => (c.trim() ? c.trimEnd() + '\n\n' : '') + s.body); setSnips(null); }} />}
               </div>
             )}
 
-            {isX && thread.length > 0 && (
+            {isText && thread.length > 0 && (
               <div className="thread">
                 {thread.map((t, i) => (
                   <div className="field" key={i}>
                     <textarea value={t} placeholder={`Post ${i + 2} da thread`} onChange={(e) => setThread((s) => s.map((x, j) => (j === i ? e.target.value : x)))} />
                     <div className="tools">
                       <button className="pill" onClick={() => setThread((s) => s.filter((_, j) => j !== i))}><Icon name="trash" size={14} />Remover</button>
-                      <span className={`count ${[...t].length > 280 ? 'over' : ''}`}>{[...t].length}/280</span>
+                      <span className={`count ${[...t].length > limit ? 'over' : ''}`}>{[...t].length}/{limit}</span>
                     </div>
                   </div>
                 ))}
@@ -206,7 +211,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
               <label htmlFor="d">Data<input id="d" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
               <label htmlFor="t">Hora<input id="t" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
             </div>
-            {best && best.samples >= 5 && !isX && (
+            {best && best.samples >= 5 && !isText && (
               <div className="besthint"><Icon name="clock" />Melhor horário: {WEEKDAYS[best.best.wd].toLowerCase()} {best.best.hour}h<button onClick={applyBest}>Usar</button></div>
             )}
 

@@ -8,6 +8,7 @@ const paths: Record<string, JSX.Element> = {
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   ig: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" /></>,
   x: <path d="M4 4l16 16M20 4L4 20" />,
+  at: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></>,
   reel: <><rect x="3" y="3" width="18" height="18" rx="5" /><path d="M3 8h18M8 3l3 5M14 3l3 5M10 12v5l4-2.5z" /></>,
   story: <><circle cx="12" cy="12" r="9" strokeDasharray="3 2.5" /><path d="M12 8v8M8 12h8" /></>,
   car: <><rect x="6" y="4" width="12" height="16" rx="2" /><path d="M3 7v10M21 7v10" /></>,

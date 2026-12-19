@@ -71,3 +71,11 @@ Para mexer só no visual com recarga instantânea: `npm run dev:web` (com o `npm
 - **X (Free)**: só publicação, cota mensal pequena; o Pulso envia texto, threads e até 4 imagens (vídeo ainda não).
 - **Upload**: até 95 MB por arquivo (limite de requisição do Workers grátis).
 - Métricas aparecem a partir da primeira coleta (logo após conectar e depois todo dia às 06h).
+
+## Threads
+
+1. No app da Meta (developers.facebook.com) → Casos de uso → **Acessar a API do Threads** → Personalizar: marque `threads_basic`, `threads_content_publish`, `threads_manage_insights`, `threads_manage_replies`.
+2. Em Configurações do caso de uso, cadastre o callback `https://<seu-worker>/auth/threads/callback` (e o mesmo em desinstalar/excluir).
+3. Em **Funções → Testadores do Threads**, adicione cada perfil do Threads e aceite o convite no app do Threads (Configurações → Conta → Permissões do site).
+4. Copie o **ID do app do Threads** e a **Chave secreta do app do Threads** e salve como segredos `THREADS_APP_ID` e `THREADS_APP_SECRET`.
+5. No Pulso: Ajustes → Threads → Conectar (uma conta por vez; troque o perfil logado no threads.net antes da segunda).

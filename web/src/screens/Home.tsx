@@ -111,7 +111,7 @@ export function PostRow({ p }: { p: Post }) {
     <button className="post" onClick={() => compose({ post: p })}>
       <div className="thumb" style={p.network === 'x' && !m ? { background: 'var(--fg)' } : undefined}>
         {m && (m.mime.startsWith('video/') ? <video src={mediaSrc(m.key)} muted preload="metadata" /> : <img src={mediaSrc(m.key)} alt="" loading="lazy" />)}
-        <em>{p.network === 'x' ? '𝕏' : p.type === 'reel' ? '▶' : p.type === 'carousel' ? '❐' : p.type === 'story' ? '◎' : '▣'}</em>
+        <em>{p.network === 'x' ? '𝕏' : p.network === 'threads' ? '@' : p.type === 'reel' ? '▶' : p.type === 'carousel' ? '❐' : p.type === 'story' ? '◎' : '▣'}</em>
       </div>
       <div className="meta">
         <b>{p.caption || (p.type === 'story' ? 'Story' : 'Sem legenda')}</b>

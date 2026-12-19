@@ -4,7 +4,7 @@ import type { Post, PostType } from './api';
 export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const WD1 = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
-export const TYPE_LABEL: Record<PostType, string> = { feed: 'Feed', carousel: 'Carrossel', reel: 'Reel', story: 'Story', x: 'X' };
+export const TYPE_LABEL: Record<PostType, string> = { feed: 'Feed', carousel: 'Carrossel', reel: 'Reel', story: 'Story', x: 'X', threads: 'Threads' };
 export const STATUS_LABEL: Record<Post['status'], string> = {
   draft: 'Rascunho', scheduled: 'Agendado', processing: 'Publicando', published: 'Publicado', error: 'Erro',
 };

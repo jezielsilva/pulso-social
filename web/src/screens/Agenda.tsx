@@ -74,7 +74,7 @@ export function Agenda() {
                   <span className="h">{String(h).padStart(2, '0')}:00</span>
                   {here.map((p) => (
                     <button key={p.id} className={`ev ${p.network === 'x' ? 'x' : 'ig'}`} onClick={() => compose({ post: p })}>
-                      <div className="t"><b>{p.caption || (p.type === 'story' ? 'Story' : 'Sem legenda')}</b><span>{hhmm(p.scheduled_at!)} · {p.network === 'x' ? 'X' : p.type}</span></div>
+                      <div className="t"><b>{p.caption || (p.type === 'story' ? 'Story' : 'Sem legenda')}</b><span>{hhmm(p.scheduled_at!)} · {p.network === 'x' ? 'X' : p.network === 'threads' ? 'Threads' : p.type}</span></div>
                       <span className={`chip ${p.status}`}>{p.status === 'published' ? '✓' : p.status === 'error' ? '!' : '•'}</span>
                     </button>
                   ))}

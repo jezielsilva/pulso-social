@@ -1,5 +1,5 @@
-export type Network = 'instagram' | 'x';
-export type PostType = 'feed' | 'carousel' | 'reel' | 'story' | 'x';
+export type Network = 'instagram' | 'x' | 'threads';
+export type PostType = 'feed' | 'carousel' | 'reel' | 'story' | 'x' | 'threads';
 export type PostStatus = 'draft' | 'scheduled' | 'processing' | 'published' | 'error';
 
 export interface MediaRef { key: string; mime: string; name?: string }
