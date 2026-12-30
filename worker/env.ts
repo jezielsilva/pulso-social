@@ -12,8 +12,8 @@ export interface Env {
   /** App ID/segredo do caso de uso Threads no app da Meta (diferentes dos do Facebook) */
   THREADS_APP_ID?: string;
   THREADS_APP_SECRET?: string;
-  X_CLIENT_ID: string;
-  X_CLIENT_SECRET: string;
+  /** bot que entrega os posts do X para publicação manual */
+  TELEGRAM_BOT_TOKEN?: string;
   PUBLIC_URL?: string;
   GRAPH_VERSION: string;
   TIMEZONE: string;

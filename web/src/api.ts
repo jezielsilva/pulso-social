@@ -59,6 +59,9 @@ export const api = {
   accounts: () => req<Account[]>('/accounts'),
   removeAccount: (id: string) => req(`/accounts/${id}`, { method: 'DELETE' }),
 
+  telegram: () => req<{ name: string | null }>('/telegram'),
+  removeTelegram: () => req('/telegram', { method: 'DELETE' }),
+
   posts: (from: number, to: number, acc?: string | null) => req<Post[]>(`/posts?from=${from}&to=${to}${q(acc)}`),
   createPost: (p: Partial<Post>) => req<Post>('/posts', { method: 'POST', body: body(p) }),
   updatePost: (id: string, p: Partial<Post>) => req<Post>(`/posts/${id}`, { method: 'PATCH', body: body(p) }),

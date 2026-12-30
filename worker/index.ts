@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { type Env, type Account, type PostRow, type MediaRef, uid, now, publicUrl } from './env';
-import { login, logout, isAuthed, requireAuth, randomString, sha256b64url } from './auth';
+import { login, logout, isAuthed, requireAuth, randomString } from './auth';
 import * as ig from './instagram';
-import * as x from './x';
+import * as tg from './telegram';
 import * as th from './threads';
 import * as stats from './stats';
 import { runDue, collectAll, stepPost } from './publisher';
@@ -75,30 +75,16 @@ app.get('/auth/threads/callback', async (c) => {
   return c.redirect('/?conectar=threads');
 });
 
-app.get('/auth/x/start', async (c) => {
+// ---------- Telegram (posts do X para publicar à mão) ----------
+app.get('/auth/telegram/start', async (c) => {
   if (!(await isAuthed(c))) return c.redirect('/');
-  if (!c.env.X_CLIENT_ID || !c.env.X_CLIENT_SECRET) return c.redirect('/?conectar=erro&msg=' + encodeURIComponent('Configure X_CLIENT_ID e X_CLIENT_SECRET.'));
-  const state = randomString(16);
-  const verifier = randomString(48);
-  await c.env.DB.prepare('INSERT INTO oauth_state (state, verifier, created_at) VALUES (?, ?, ?)').bind(state, verifier, now()).run();
-  return c.redirect(x.authUrl(c.env, publicUrl(c.env, c.req.raw), state, await sha256b64url(verifier)));
-});
-
-app.get('/auth/x/callback', async (c) => {
-  const { code, state, error } = c.req.query();
-  if (!code) return c.redirect(`/?conectar=erro&msg=${encodeURIComponent(error ?? 'cancelado')}`);
-  const row = await c.env.DB.prepare('DELETE FROM oauth_state WHERE state=? RETURNING verifier').bind(state).first<{ verifier: string }>();
-  if (!row?.verifier) return c.redirect('/?conectar=erro&msg=estado-invalido');
-  let a: Awaited<ReturnType<typeof x.exchangeCode>>;
-  try { a = await x.exchangeCode(c.env, publicUrl(c.env, c.req.raw), code, row.verifier); }
+  if (!c.env.TELEGRAM_BOT_TOKEN) return c.redirect('/?conectar=erro&msg=' + encodeURIComponent('Configure TELEGRAM_BOT_TOKEN.'));
+  try { return c.redirect(await tg.startLink(c.env, publicUrl(c.env, c.req.raw))); }
   catch (e) { return c.redirect('/?conectar=erro&msg=' + encodeURIComponent((e as Error).message)); }
-  await c.env.DB.prepare(
-    `INSERT INTO accounts (id, network, external_id, username, name, avatar, access_token, refresh_token, token_expires_at, created_at)
-     VALUES (?, 'x', ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(network, external_id) DO UPDATE SET username=excluded.username, name=excluded.name, avatar=excluded.avatar,
-       access_token=excluded.access_token, refresh_token=excluded.refresh_token, token_expires_at=excluded.token_expires_at`,
-  ).bind(uid(), a.external_id, a.username, a.name, a.avatar, a.access_token, a.refresh_token, a.token_expires_at, now()).run();
-  return c.redirect('/?conectar=x');
+});
+app.post('/telegram/webhook', async (c) => {
+  const ok = await tg.handleWebhook(c.env, c.req.header('x-telegram-bot-api-secret-token'), await c.req.json().catch(() => null));
+  return ok ? c.json({ ok: true }) : c.json({ error: 'Não autorizado' }, 401);
 });
 
 // ---------- API autenticada ----------
@@ -113,6 +99,9 @@ api.delete('/accounts/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM accounts WHERE id=?').bind(c.req.param('id')).run();
   return c.json({ ok: true });
 });
+
+api.get('/telegram', async (c) => c.json({ name: (await tg.getChat(c.env))?.name ?? null }));
+api.delete('/telegram', async (c) => { await tg.unlink(c.env); return c.json({ ok: true }); });
 
 // Posts
 const serialize = (p: PostRow) => ({ ...p, media: JSON.parse(p.media), thread: JSON.parse(p.thread), progress: undefined, locked_until: undefined });
@@ -138,6 +127,8 @@ interface PostInput {
 
 /** Garante que a conta existe e é da mesma rede; agendar/publicar exige conta definida. */
 async function checkAccount(env: Env, b: PostInput) {
+  // posts do X não usam conta: chegam no Telegram conectado
+  if (b.network === 'x') return b.status === 'scheduled' && !(await tg.getChat(env)) ? 'Conecte o Telegram em Ajustes para agendar posts do X' : null;
   if (!b.account_id) return b.status === 'scheduled' ? 'Escolha a conta que vai publicar' : null;
   const acc = await env.DB.prepare('SELECT network FROM accounts WHERE id=?').bind(b.account_id).first<{ network: string }>();
   if (!acc) return 'Conta não encontrada';
@@ -149,7 +140,7 @@ function validate(b: PostInput) {
   if (!['instagram', 'x', 'threads'].includes(b.network)) return 'Rede inválida';
   if (b.network === 'x' && b.type !== 'x') return 'Tipo inválido para o X';
   if (b.network === 'x' && b.status === 'scheduled') {
-    const err = x.check(b.caption ?? '', b.thread ?? [], b.media ?? []);
+    const err = tg.check(b.caption ?? '', b.thread ?? [], b.media ?? []);
     if (err) return err;
   }
   if (b.network === 'threads' && b.type !== 'threads') return 'Tipo inválido para o Threads';

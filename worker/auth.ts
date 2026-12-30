@@ -60,7 +60,7 @@ export async function requireAuth(c: Context<{ Bindings: Env }>, next: Next) {
   await next();
 }
 
-/** PKCE helpers (X OAuth 2.0) */
+/** Códigos aleatórios e digests usados nas conexões de conta */
 export function randomString(bytes = 32) {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
   return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!);

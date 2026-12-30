@@ -52,23 +52,6 @@ export async function deleteMedia(env: Env, key: string) {
   await Promise.all(Array.from({ length: n }, (_, i) => env.MEDIA.delete(part(key, i))));
 }
 
-/** Um pedaço (até 20 MiB) do arquivo, para enviar mídia grande sem carregá-la inteira. */
-export const getMediaPart = (env: Env, key: string, i: number) => env.MEDIA.get(part(key, i), 'arrayBuffer');
-
-export async function getMediaBuffer(env: Env, key: string): Promise<ArrayBuffer | null> {
-  const meta = await readMeta(env, key);
-  if (!meta) return null;
-  const parts = await Promise.all(Array.from({ length: meta.chunks }, (_, i) => env.MEDIA.get(part(key, i), 'arrayBuffer')));
-  const out = new Uint8Array(meta.size);
-  let off = 0;
-  for (const p of parts) {
-    if (!p) return null;
-    out.set(new Uint8Array(p), off);
-    off += p.byteLength;
-  }
-  return out.buffer;
-}
-
 /** Resposta HTTP com suporte a Range (o Instagram baixa vídeos em partes). */
 export async function serveMedia(env: Env, key: string, rangeHeader?: string): Promise<Response | null> {
   const meta = await readMeta(env, key);

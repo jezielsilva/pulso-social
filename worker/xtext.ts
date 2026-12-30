@@ -3,11 +3,9 @@
 export const X_LIMIT = 280;
 
 const TLD = 'com|net|org|br|app|dev|io|co|me|shop|store|site|online|link|info|ly|gl|ee|tv|gg';
+// o X transforma domínios em link mesmo sem https://
 const URL_RE = new RegExp(`https?:\\/\\/[^\\s]+|(?<![@\\w.-])(?:[a-z0-9-]+\\.)+(?:${TLD})(?![\\w.-]*\\w)(?:\\/[^\\s]*)?`, 'gi');
 const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
-
-/** O X transforma domínios em link mesmo sem https:// (e cobra mais caro por eles na API). */
-export const hasLink = (text: string) => text.search(URL_RE) >= 0;
 
 /** Tamanho do post na conta do X: link vale 23, emoji vale 2, letras comuns valem 1. */
 export function xLength(text: string) {

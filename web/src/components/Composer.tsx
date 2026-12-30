@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, mediaSrc, type MediaRef, type Post, type PostType, type Snippet } from '../api';
 import { useApp, type ComposerSeed } from '../ctx';
 import { Icon } from './Icon';
-import { X_LIMIT, hasLink, xLength } from '../../../worker/xtext';
+import { X_LIMIT, xLength } from '../../../worker/xtext';
 import { WEEKDAYS, nextSlot, toDateInput, toTimeInput } from '../util';
 
 const TYPES: { t: PostType; label: string; icon: string }[] = [
@@ -60,9 +60,9 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   const igList = accounts.filter((a) => a.network === network);
   const size = (t: string) => (isX ? xLength(t) : [...t].length);
   // cada post sai por UMA conta, a escolhida aqui
-  const pick = igList.find((a) => a.id === igAcc) ?? (isText ? igList.find((a) => a.username === account?.username) ?? (igList.length === 1 ? igList[0] : undefined) : undefined);
+  const pick = igList.find((a) => a.id === igAcc) ?? (isTh ? igList.find((a) => a.username === account?.username) ?? (igList.length === 1 ? igList[0] : undefined) : undefined);
   const accountId = pick?.id ?? null;
-  const connected = !!accountId;
+  const connected = isX || !!accountId; // X não usa conta: chega no Telegram
 
   function addFiles(files: FileList | File[]) {
     const list = [...files].slice(0, Math.max(0, maxItems - items.length));
@@ -101,7 +101,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
       if (mode === 'now') {
         p = await api.publishNow(p.id);
         if (p.status === 'error') { setErr(p.error); bump(); return; }
-        toast(p.status === 'published' ? 'Publicado!' : `Enviado. O ${netLabel} está processando a mídia.`);
+        toast(p.status === 'published' ? (isX ? 'Enviado no seu Telegram!' : 'Publicado!') : `Enviado. O ${netLabel} está processando a mídia.`);
       } else {
         toast(mode === 'draft' ? 'Rascunho salvo' : `Agendado para ${at.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${time}`);
       }
@@ -128,7 +128,6 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   }
 
   const count = size(caption);
-  const links = isX ? [caption, ...thread].filter(hasLink).length : 0;
   const readonly = editing && (editing.status === 'published' || editing.status === 'processing');
 
   return (
@@ -136,7 +135,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
       <div className={`scrim ${open ? 'on' : ''}`} onClick={onClose} />
       <div className={`sheet ${open ? 'on' : ''}`} role="dialog" aria-label="Criar post" aria-hidden={!open}>
         <div className="grab" />
-        <h2>{editing ? (readonly ? 'Post publicado' : 'Editar post') : 'Criar post'}</h2>
+        <h2>{editing ? (readonly ? (isX ? 'Enviado no Telegram' : 'Post publicado') : 'Editar post') : 'Criar post'}</h2>
 
         {readonly ? (
           <div className="list">
@@ -151,11 +150,12 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
               ))}
             </div>
 
+            {isX && <p className="muted" style={{ margin: 0, fontSize: 13 }}>No horário, a foto e o texto chegam prontos no seu Telegram para você postar no X.</p>}
             {igList.length > 0 && (
               <div className="accpick" role="radiogroup" aria-label="Publicar na conta">
                 {igList.map((a) => (
                   <button key={a.id} role="radio" aria-checked={pick?.id === a.id} className={pick?.id === a.id ? 'on' : ''} onClick={() => setIgAcc(a.id)}>
-                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name={isX ? 'x' : isTh ? 'at' : 'ig'} size={14} />}</span>@{a.username}
+                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name={isTh ? 'at' : 'ig'} size={14} />}</span>@{a.username}
                   </button>
                 ))}
               </div>
@@ -218,10 +218,6 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
                 Parceria paga (link de afiliado ou publicidade)
               </label>
             )}
-            {links > 0 && (
-              <p className="muted" style={{ margin: 0, fontSize: 13 }}>O X cobra cerca de US$ 0,20 por post com link (sem link, US$ 0,015).</p>
-            )}
-
             <div className="when">
               <label htmlFor="d">Data<input id="d" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
               <label htmlFor="t">Hora<input id="t" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>

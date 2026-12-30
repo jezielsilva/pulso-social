@@ -1,6 +1,6 @@
 # Pulso Social
 
-Agendador + analytics pessoal de **Instagram** (publicar, métricas, comentários) e **X** (só publicar).
+Agendador + analytics pessoal de **Instagram** (publicar, métricas, comentários) e **X** (entrega o post pronto no Telegram).
 Roda inteiro no plano grátis da Cloudflare: um Worker serve o app (PWA), a API, o cron de publicação,
 o banco (D1) e a mídia (KV).
 
@@ -8,7 +8,7 @@ o banco (D1) e a mídia (KV).
 Celular (PWA) ──► Cloudflare Worker
                    ├─ /            app React (web/dist)
                    ├─ /api/*       API (senha → cookie de sessão)
-                   ├─ /auth/*      OAuth Meta e X
+                   ├─ /auth/*      conexão com Meta, Threads e Telegram
                    ├─ /m/:key      mídia pública (o Instagram baixa daqui)
                    ├─ cron 1 min   publica posts vencidos / continua vídeos processando
                    └─ cron 06h     coleta métricas do Instagram
@@ -52,24 +52,22 @@ Para mexer só no visual com recarga instantânea: `npm run dev:web` (com o `npm
    npx wrangler secret put SESSION_SECRET     # qualquer texto longo e aleatório
    npx wrangler secret put META_APP_ID
    npx wrangler secret put META_APP_SECRET
-   npx wrangler secret put X_CLIENT_ID
-   npx wrangler secret put X_CLIENT_SECRET
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
    ```
 5. **Meta for Developers** (developers.facebook.com): app do tipo *Empresa*, produto *Facebook Login for Business*
    + *Instagram Graph API*. URL de redirecionamento: `PUBLIC_URL/auth/meta/callback`.
    Permissões: `instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments,
    pages_show_list, pages_read_engagement, business_management`. Para uso próprio o app pode ficar em
    **modo de desenvolvimento** (você é admin), sem App Review.
-6. **X Developer** (console.x.com): cobrança por uso (não há plano grátis), app com *OAuth 2.0*, tipo *Web App (confidential client)*,
-   permissão *Read and write*. Callback: `PUBLIC_URL/auth/x/callback`. Defina um limite de gasto no console.
+6. **Telegram** (posts do X): crie um bot no @BotFather com `/newbot`, salve o token em `TELEGRAM_BOT_TOKEN`
+   e conecte em Ajustes → X pelo Telegram.
 7. `npm run deploy`, abra a URL no celular → **Adicionar à tela inicial** → Ajustes → conectar as contas.
 
 ## Limites conhecidos
 
 - **Instagram**: ~100 posts publicados via API a cada 24 h; vídeos de Reels são processados pelo Instagram
   (o post fica "Publicando" até terminar). A API **não** lista quem seguiu/deixou de seguir, só os totais por dia.
-- **X**: só publicação, paga por uso (US$ 0,015 por post; US$ 0,20 se tiver link, em dez/2026). O Pulso envia texto, threads,
-  até 4 imagens ou 1 vídeo/GIF, em uma ou mais contas. Métricas do X não são coletadas.
+- **X**: a API é paga, então o Pulso manda foto e texto prontos no Telegram no horário e a publicação é manual.
 - **Upload**: até 95 MB por arquivo (limite de requisição do Workers grátis).
 - Métricas aparecem a partir da primeira coleta (logo após conectar e depois todo dia às 06h).
 

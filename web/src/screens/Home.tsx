@@ -2,10 +2,10 @@ import { api, mediaSrc, type Post } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../components/Icon';
 import { Ring, Spark } from '../components/Charts';
-import { STATUS_LABEL, TYPE_LABEL, addDays, compact, greeting, hhmm, startOfDay, useCountUp, useLoad } from '../util';
+import { TYPE_LABEL, addDays, compact, greeting, hhmm, startOfDay, statusLabel, useCountUp, useLoad } from '../util';
 
 export function Home() {
-  const { compose, go, openSettings, toggleTheme, accounts, account, version } = useApp();
+  const { compose, go, openSettings, toggleTheme, account, version } = useApp();
   const acc = account?.id ?? null;
   const ov = useLoad(() => api.overview(7, acc), [version, acc]);
   const tl = useLoad(() => api.timeline(30, acc), [version, acc]);
@@ -15,7 +15,6 @@ export function Home() {
   const top = useLoad(() => api.topPosts(7, 'interactions', acc), [version, acc]);
 
   const ig = account;
-  const xAccs = accounts.filter((a) => a.network === 'x');
   const followers = useCountUp(ov.data?.followers ?? 0);
   const o = ov.data;
   const xThisMonth = (month.data ?? []).filter((p) => p.network === 'x' && p.status === 'published').length;
@@ -71,11 +70,11 @@ export function Home() {
           <small>{ig ? 'seguidores' : 'não conectado'}</small>
           <div className="tag">{scheduledIG} agendados no mês</div>
         </button>
-        <button className="net x" onClick={() => (xAccs.length ? compose({ type: 'x' }) : (location.href = '/auth/x/start'))}>
+        <button className="net x" onClick={() => compose({ type: 'x' })}>
           <div className="head"><div className="logo"><Icon name="x" /></div><Ring pct={xThisMonth + xQueued ? (xThisMonth / (xThisMonth + xQueued)) * 100 : 0} color="var(--violet)" /></div>
-          <div className="v num">{xAccs.length ? xThisMonth : '—'}</div>
-          <small>{xAccs.length ? `publicados · ${xQueued} agendados` : 'não conectado'}</small>
-          <div className="tag" style={{ color: 'var(--muted)' }}>{xAccs.length ? xAccs.map((a) => '@' + a.username).join(' · ') : 'toque para conectar'}</div>
+          <div className="v num">{xThisMonth}</div>
+          <small>enviados no mês</small>
+          <div className="tag" style={{ color: 'var(--muted)' }}>{xQueued} agendados · via Telegram</div>
         </button>
       </div>
 
@@ -118,7 +117,7 @@ export function PostRow({ p }: { p: Post }) {
         <b>{p.caption || (p.type === 'story' ? 'Story' : 'Sem legenda')}</b>
         <span>{TYPE_LABEL[p.type]}{p.scheduled_at ? ` · ${new Date(p.scheduled_at).toLocaleDateString('pt-BR', { weekday: 'short' })} ${hhmm(p.scheduled_at)}` : ''}{p.thread.length ? ` · thread de ${p.thread.length + 1}` : ''}</span>
       </div>
-      <span className={`chip ${p.status}`} title={p.error ?? undefined}>{STATUS_LABEL[p.status]}</span>
+      <span className={`chip ${p.status}`} title={p.error ?? undefined}>{statusLabel(p)}</span>
     </button>
   );
 }

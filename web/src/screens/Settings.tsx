@@ -7,6 +7,7 @@ import { useLoad } from '../util';
 export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose: () => void; onAccounts: () => void }) {
   const { accounts, toast, toggleTheme } = useApp();
   const snips = useLoad(() => (open ? api.snippets() : Promise.resolve([])), [open]);
+  const tg = useLoad(() => (open ? api.telegram() : Promise.resolve({ name: null })), [open]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
 
@@ -23,7 +24,6 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
   }
 
   const igs = accounts.filter((a) => a.network === 'instagram');
-  const xs = accounts.filter((a) => a.network === 'x');
   const ths = accounts.filter((a) => a.network === 'threads');
 
   return (
@@ -59,17 +59,12 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
             <div className="t"><b>{ths.length ? 'Adicionar Threads' : 'Threads'}</b><small>Uma conta por vez: entre no Threads com o perfil desejado antes</small></div>
             <a className="btn" href="/auth/threads/start" style={{ padding: '8px 14px' }}>Conectar</a>
           </div>
-          {xs.map((a) => (
-            <div className="row" key={a.id}>
-              <div className="avatar" style={{ width: 38, height: 38 }}>{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="x" />}</div>
-              <div className="t"><b>X</b><small>@{a.username}</small></div>
-              <button className="btn danger" style={{ padding: '8px 12px' }} onClick={() => confirm(`Desconectar @${a.username} do X?`) && disconnect(a.id)}>Sair</button>
-            </div>
-          ))}
           <div className="row">
             <div className="avatar" style={{ width: 38, height: 38 }}><Icon name="x" /></div>
-            <div className="t"><b>{xs.length ? 'Adicionar / reconectar X' : 'X'}</b><small>Uma conta por vez: entre no x.com com o perfil desejado antes</small></div>
-            <a className="btn" href="/auth/x/start" style={{ padding: '8px 14px' }}>Conectar</a>
+            <div className="t"><b>X pelo Telegram</b><small>{tg.data?.name ? `Os posts chegam em ${tg.data.name}` : 'Receba a foto e o texto prontos para postar'}</small></div>
+            {tg.data?.name
+              ? <button className="btn danger" style={{ padding: '8px 12px' }} onClick={async () => { if (confirm('Desconectar o Telegram?')) { await api.removeTelegram(); tg.reload(); toast('Telegram desconectado'); } }}>Sair</button>
+              : <a className="btn" href="/auth/telegram/start" style={{ padding: '8px 14px' }}>Conectar</a>}
           </div>
         </div>
 

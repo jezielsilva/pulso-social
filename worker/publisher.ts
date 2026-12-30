@@ -1,11 +1,26 @@
 import { type Env, type Account, type PostRow, type StepResult, now, publicUrl } from './env';
 import * as ig from './instagram';
-import * as x from './x';
+import * as tg from './telegram';
 import * as th from './threads';
 
 const MAX_RETRIES = 5;      // falhas temporárias (rate limit, 5xx)
 const MAX_TICKS = 90;       // etapas aguardando processamento (~90 min de vídeo)
 const LOCK_MS = 3 * 60_000;
+
+async function publishToAccount(env: Env, base: string, post: PostRow): Promise<StepResult> {
+  // Sem conta definida só publica se existir exatamente uma conta da rede — nunca "chuta" entre várias.
+  let acc: Account | null;
+  if (post.account_id) acc = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(post.account_id).first<Account>();
+  else {
+    const { results } = await env.DB.prepare('SELECT * FROM accounts WHERE network=? LIMIT 2').bind(post.network).all<Account>();
+    acc = results.length === 1 ? results[0] : null;
+  }
+  const label = post.network === 'threads' ? 'do Threads' : 'do Instagram';
+  if (!acc) return { state: 'failed', retry: false, error: post.account_id
+    ? `A conta ${label} deste post não está conectada.`
+    : `Escolha em qual conta ${label} este post deve sair.` };
+  return post.network === 'threads' ? th.publishStep(env, base, post, acc) : ig.publishStep(env, base, post, acc);
+}
 
 /** Executa uma etapa de publicação de um post e grava o resultado. */
 export async function stepPost(env: Env, post: PostRow, base: string): Promise<PostRow['status']> {
@@ -16,22 +31,7 @@ export async function stepPost(env: Env, post: PostRow, base: string): Promise<P
   ).bind(t + LOCK_MS, post.id, t).run();
   if (!lock.meta.changes) return post.status;
 
-  // Sem conta definida só publica se existir exatamente uma conta da rede — nunca "chuta" entre várias.
-  let acc: Account | null;
-  if (post.account_id) acc = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(post.account_id).first<Account>();
-  else {
-    const { results } = await env.DB.prepare('SELECT * FROM accounts WHERE network=? LIMIT 2').bind(post.network).all<Account>();
-    acc = results.length === 1 ? results[0] : null;
-  }
-
-  let r: StepResult;
-  const label = { instagram: 'do Instagram', x: 'do X', threads: 'do Threads' }[post.network];
-  if (!acc) r = { state: 'failed', error: post.account_id
-    ? `A conta ${label} deste post não está conectada.`
-    : `Escolha em qual conta ${label} este post deve sair.`, retry: false };
-  else if (post.network === 'x') r = await x.publishStep(env, post, acc);
-  else if (post.network === 'threads') r = await th.publishStep(env, base, post, acc);
-  else r = await ig.publishStep(env, base, post, acc);
+  const r = post.network === 'x' ? await tg.publishStep(env, base, post) : await publishToAccount(env, base, post);
 
   const attempts = post.attempts + 1;
   if (r.state === 'published') {
