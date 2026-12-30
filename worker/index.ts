@@ -77,6 +77,7 @@ app.get('/auth/threads/callback', async (c) => {
 
 app.get('/auth/x/start', async (c) => {
   if (!(await isAuthed(c))) return c.redirect('/');
+  if (!c.env.X_CLIENT_ID || !c.env.X_CLIENT_SECRET) return c.redirect('/?conectar=erro&msg=' + encodeURIComponent('Configure X_CLIENT_ID e X_CLIENT_SECRET.'));
   const state = randomString(16);
   const verifier = randomString(48);
   await c.env.DB.prepare('INSERT INTO oauth_state (state, verifier, created_at) VALUES (?, ?, ?)').bind(state, verifier, now()).run();
@@ -88,7 +89,9 @@ app.get('/auth/x/callback', async (c) => {
   if (!code) return c.redirect(`/?conectar=erro&msg=${encodeURIComponent(error ?? 'cancelado')}`);
   const row = await c.env.DB.prepare('DELETE FROM oauth_state WHERE state=? RETURNING verifier').bind(state).first<{ verifier: string }>();
   if (!row?.verifier) return c.redirect('/?conectar=erro&msg=estado-invalido');
-  const a = await x.exchangeCode(c.env, publicUrl(c.env, c.req.raw), code, row.verifier);
+  let a: Awaited<ReturnType<typeof x.exchangeCode>>;
+  try { a = await x.exchangeCode(c.env, publicUrl(c.env, c.req.raw), code, row.verifier); }
+  catch (e) { return c.redirect('/?conectar=erro&msg=' + encodeURIComponent((e as Error).message)); }
   await c.env.DB.prepare(
     `INSERT INTO accounts (id, network, external_id, username, name, avatar, access_token, refresh_token, token_expires_at, created_at)
      VALUES (?, 'x', ?, ?, ?, ?, ?, ?, ?, ?)
@@ -130,6 +133,7 @@ api.get('/posts', async (c) => {
 interface PostInput {
   network: PostRow['network']; type: PostRow['type']; caption?: string; media?: MediaRef[]; thread?: string[];
   scheduled_at?: number | null; status?: 'draft' | 'scheduled'; account_id?: string | null;
+  paid_partnership?: number | boolean;
 }
 
 /** Garante que a conta existe e é da mesma rede; agendar/publicar exige conta definida. */
@@ -144,6 +148,10 @@ async function checkAccount(env: Env, b: PostInput) {
 function validate(b: PostInput) {
   if (!['instagram', 'x', 'threads'].includes(b.network)) return 'Rede inválida';
   if (b.network === 'x' && b.type !== 'x') return 'Tipo inválido para o X';
+  if (b.network === 'x' && b.status === 'scheduled') {
+    const err = x.check(b.caption ?? '', b.thread ?? [], b.media ?? []);
+    if (err) return err;
+  }
   if (b.network === 'threads' && b.type !== 'threads') return 'Tipo inválido para o Threads';
   if (b.network === 'threads' && [b.caption ?? '', ...(b.thread ?? [])].some((t) => [...t].length > 500)) return 'Algum post do Threads passa de 500 caracteres';
   if (b.network === 'instagram' && !['feed', 'carousel', 'reel', 'story'].includes(b.type)) return 'Tipo inválido para o Instagram';
@@ -159,9 +167,9 @@ api.post('/posts', async (c) => {
   const id = uid();
   const t = now();
   await c.env.DB.prepare(
-    `INSERT INTO posts (id, account_id, network, type, caption, media, thread, scheduled_at, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO posts (id, account_id, network, type, caption, media, thread, scheduled_at, status, paid_partnership, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(id, b.account_id ?? null, b.network, b.type, b.caption ?? '', JSON.stringify(b.media ?? []), JSON.stringify(b.thread ?? []),
-    b.scheduled_at ?? null, b.status ?? 'draft', t, t).run();
+    b.scheduled_at ?? null, b.status ?? 'draft', b.paid_partnership ? 1 : 0, t, t).run();
   return c.json(serialize((await c.env.DB.prepare('SELECT * FROM posts WHERE id=?').bind(id).first<PostRow>())!));
 });
 
@@ -174,9 +182,9 @@ api.patch('/posts/:id', async (c) => {
   const err = validate(b) ?? (await checkAccount(c.env, b));
   if (err) return c.json({ error: err }, 400);
   await c.env.DB.prepare(
-    `UPDATE posts SET account_id=?, network=?, type=?, caption=?, media=?, thread=?, scheduled_at=?, status=?, error=NULL, attempts=0, progress='{}', updated_at=? WHERE id=?`,
+    `UPDATE posts SET account_id=?, network=?, type=?, caption=?, media=?, thread=?, scheduled_at=?, status=?, paid_partnership=?, error=NULL, attempts=0, progress='{}', updated_at=? WHERE id=?`,
   ).bind(b.account_id ?? null, b.network, b.type, b.caption ?? '', JSON.stringify(b.media ?? []), JSON.stringify(b.thread ?? []),
-    b.scheduled_at ?? null, b.status ?? 'draft', now(), id).run();
+    b.scheduled_at ?? null, b.status ?? 'draft', b.paid_partnership ? 1 : 0, now(), id).run();
   return c.json(serialize((await c.env.DB.prepare('SELECT * FROM posts WHERE id=?').bind(id).first<PostRow>())!));
 });
 

@@ -15,10 +15,11 @@ export function Home() {
   const top = useLoad(() => api.topPosts(7, 'interactions', acc), [version, acc]);
 
   const ig = account;
-  const xAcc = accounts.find((a) => a.network === 'x');
+  const xAccs = accounts.filter((a) => a.network === 'x');
   const followers = useCountUp(ov.data?.followers ?? 0);
   const o = ov.data;
   const xThisMonth = (month.data ?? []).filter((p) => p.network === 'x' && p.status === 'published').length;
+  const xQueued = (month.data ?? []).filter((p) => p.network === 'x' && p.status === 'scheduled').length;
   const scheduledIG = (month.data ?? []).filter((p) => p.network === 'instagram' && p.status === 'scheduled').length;
   const best = top.data?.[0];
   const spark = (tl.data ?? []).map((r) => r.followers ?? 0).filter(Boolean);
@@ -70,11 +71,11 @@ export function Home() {
           <small>{ig ? 'seguidores' : 'não conectado'}</small>
           <div className="tag">{scheduledIG} agendados no mês</div>
         </button>
-        <button className="net x" onClick={() => (xAcc ? compose({ type: 'x' }) : (location.href = '/auth/x/start'))}>
-          <div className="head"><div className="logo"><Icon name="x" /></div><Ring pct={(xThisMonth / 500) * 100} color="var(--violet)" /></div>
-          <div className="v num">{xAcc ? `${xThisMonth}/500` : '—'}</div>
-          <small>{xAcc ? 'posts no mês (limite Free)' : 'não conectado'}</small>
-          <div className="tag" style={{ color: 'var(--muted)' }}>{xAcc ? '@' + xAcc.username : 'toque para conectar'}</div>
+        <button className="net x" onClick={() => (xAccs.length ? compose({ type: 'x' }) : (location.href = '/auth/x/start'))}>
+          <div className="head"><div className="logo"><Icon name="x" /></div><Ring pct={xThisMonth + xQueued ? (xThisMonth / (xThisMonth + xQueued)) * 100 : 0} color="var(--violet)" /></div>
+          <div className="v num">{xAccs.length ? xThisMonth : '—'}</div>
+          <small>{xAccs.length ? `publicados · ${xQueued} agendados` : 'não conectado'}</small>
+          <div className="tag" style={{ color: 'var(--muted)' }}>{xAccs.length ? xAccs.map((a) => '@' + a.username).join(' · ') : 'toque para conectar'}</div>
         </button>
       </div>
 

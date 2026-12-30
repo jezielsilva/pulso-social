@@ -1,5 +1,6 @@
-// X API v2 — só publicação (plano Free). OAuth 2.0 com PKCE.
-import { getMediaBuffer } from './media';
+// X API v2 — só publicação (cobrada por uso). OAuth 2.0 com PKCE.
+import { getMediaBuffer, getMediaPart, readMeta } from './media';
+import { X_LIMIT, xLength } from './xtext';
 import { type Env, type Account, type PostRow, type MediaRef, type StepResult } from './env';
 
 export const X_SCOPES = 'tweet.read tweet.write users.read media.write offline.access';
@@ -57,56 +58,133 @@ async function freshToken(env: Env, acc: Account) {
   return t.access_token;
 }
 
+/** Lê a resposta da API e transforma falha em erro legível, com o status HTTP. */
+async function read(res: Response, what: string): Promise<any> {
+  const j: any = await res.json().catch(() => ({}));
+  if (res.ok) return j;
+  const detail = j.detail || j.errors?.[0]?.message || j.title || `HTTP ${res.status}`;
+  const msg = res.status === 402 ? 'Os créditos da API do X acabaram. Recarregue em console.x.com.' : `${what}: ${detail}`;
+  throw Object.assign(new Error(msg), { status: res.status });
+}
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+const jsonPost = (token: string, body: unknown): RequestInit => ({
+  method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+const permanent = (msg: string) => Object.assign(new Error(msg), { status: 400 });
+
 async function uploadImage(env: Env, token: string, m: MediaRef) {
   const buf = await getMediaBuffer(env, m.key);
-  if (!buf) throw new Error('Arquivo de mídia não encontrado');
+  if (!buf) throw permanent('Arquivo de mídia não encontrado');
   const form = new FormData();
   form.append('media', new Blob([buf], { type: m.mime }));
   form.append('media_category', m.mime === 'image/gif' ? 'tweet_gif' : 'tweet_image');
-  const res = await fetch(`${API}/media/upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
-  const j: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(j.detail || j.title || `Upload no X falhou (HTTP ${res.status})`), { status: res.status });
+  const j = await read(await fetch(`${API}/media/upload`, { method: 'POST', headers: bearer(token), body: form }), 'Upload no X falhou');
   return (j.data?.id ?? j.media_id_string) as string;
 }
 
+const SEGMENT = 5 * 1024 * 1024; // a API aceita até 8 MB por segmento
+
+interface VideoProgress { id: string; chunk: number; segment: number; finalized?: boolean }
+interface Progress { ids?: string[]; video?: VideoProgress }
+
+/**
+ * Avança o envio do vídeo: um pedaço do KV (20 MiB) por etapa, depois finaliza e aguarda o X processar.
+ * Devolve true quando o vídeo está pronto para entrar no post.
+ */
+async function videoStep(env: Env, token: string, m: MediaRef, p: Progress): Promise<boolean> {
+  const meta = await readMeta(env, m.key);
+  if (!meta) throw permanent('Arquivo de mídia não encontrado');
+  if (!p.video) {
+    const j = await read(await fetch(`${API}/media/upload/initialize`, jsonPost(token, {
+      media_type: m.mime, total_bytes: meta.size, media_category: 'tweet_video',
+    })), 'Upload no X falhou');
+    p.video = { id: j.data.id, chunk: 0, segment: 0 };
+  }
+  const v = p.video;
+
+  let info: { state?: string; error?: { message?: string } } | undefined;
+  if (!v.finalized) {
+    if (v.chunk < meta.chunks) {
+      const buf = await getMediaPart(env, m.key, v.chunk);
+      if (!buf) throw permanent('Arquivo de mídia incompleto');
+      let segment = v.segment;
+      for (let off = 0; off < buf.byteLength; off += SEGMENT) {
+        const form = new FormData();
+        form.append('segment_index', String(segment++));
+        form.append('media', new Blob([buf.slice(off, off + SEGMENT)], { type: 'application/octet-stream' }));
+        await read(await fetch(`${API}/media/upload/${v.id}/append`, { method: 'POST', headers: bearer(token), body: form }), 'Upload no X falhou');
+      }
+      v.segment = segment;
+      v.chunk++;
+      if (v.chunk < meta.chunks) return false;
+    }
+    const j = await read(await fetch(`${API}/media/upload/${v.id}/finalize`, { method: 'POST', headers: bearer(token) }), 'Upload no X falhou');
+    v.finalized = true;
+    info = j.data?.processing_info;
+  } else {
+    const j = await read(await fetch(`${API}/media/upload?command=STATUS&media_id=${v.id}`, { headers: bearer(token) }), 'Consulta do vídeo no X falhou');
+    info = j.data?.processing_info;
+  }
+  if (info?.state === 'failed') {
+    p.video = undefined; // uma nova tentativa precisa reenviar o arquivo
+    throw permanent(`O X recusou o vídeo: ${info.error?.message ?? 'formato não aceito'}`);
+  }
+  return !info?.state || info.state === 'succeeded';
+}
+
 async function tweet(token: string, body: Record<string, unknown>) {
-  const res = await fetch(`${API}/tweets`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const j: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(j.detail || j.title || `X HTTP ${res.status}`), { status: res.status });
+  const j = await read(await fetch(`${API}/tweets`, jsonPost(token, body)), 'O X recusou o post');
   return j.data.id as string;
 }
 
-interface Progress { ids?: string[] }
+/** Regras do X para um post pronto para sair. Devolve a mensagem de erro ou null. */
+export function check(caption: string, thread: string[], media: MediaRef[]): string | null {
+  const parts = [caption, ...thread].map((s) => s.trim());
+  if (!parts.some(Boolean) && !media.length) return 'Post vazio.';
+  if (parts.some((t) => xLength(t) > X_LIMIT)) return `Algum post passa de ${X_LIMIT} caracteres (link conta 23 e emoji conta 2).`;
+  if (media.length > 4) return 'O X aceita até 4 imagens por post.';
+  if (media.length > 1 && media.some((m) => m.mime.startsWith('video/') || m.mime === 'image/gif')) return 'No X, vídeo ou GIF precisa ir sozinho no post.';
+  return null;
+}
 
-/** Publica post + thread. Guarda os ids já publicados para não duplicar se falhar no meio. */
+/** Publica post + thread. Guarda o que já foi feito para não duplicar se falhar no meio. */
 export async function publishStep(env: Env, post: PostRow, acc: Account): Promise<StepResult> {
   const media: MediaRef[] = JSON.parse(post.media);
-  const parts = [post.caption, ...(JSON.parse(post.thread) as string[])].map((s) => s.trim()).filter(Boolean);
+  const thread: string[] = JSON.parse(post.thread);
   const p: Progress = JSON.parse(post.progress || '{}');
-  p.ids ??= [];
-  if (!parts.length && !media.length) return { state: 'failed', error: 'Post vazio.', retry: false };
-  if (parts.some((t) => [...t].length > 280)) return { state: 'failed', error: 'Algum post passa de 280 caracteres.', retry: false };
-  if (media.some((m) => m.mime.startsWith('video/'))) return { state: 'failed', error: 'Vídeo no X ainda não é suportado pelo Pulso (só imagens).', retry: false };
+  const ids = (p.ids ??= []);
+  const invalid = check(post.caption, thread, media);
+  if (invalid) return { state: 'failed', error: invalid, retry: false };
+  // com mídia, o primeiro post pode ficar sem texto
+  const rest = thread.map((s) => s.trim()).filter(Boolean);
+  const head = post.caption.trim();
+  const parts = head || media.length ? [head, ...rest] : rest;
 
   try {
     const token = await freshToken(env, acc);
-    for (let i = p.ids.length; i < Math.max(parts.length, 1); i++) {
-      const body: Record<string, unknown> = { text: parts[i] ?? '' };
+    for (let i = ids.length; i < parts.length; i++) {
+      const body: Record<string, unknown> = {};
+      if (parts[i]) body.text = parts[i];
+      if (post.paid_partnership) body.paid_partnership = true;
       if (i === 0 && media.length) {
-        const ids: string[] = [];
-        for (const m of media.slice(0, 4)) ids.push(await uploadImage(env, token, m));
-        body.media = { media_ids: ids };
+        if (media[0].mime.startsWith('video/')) {
+          if (!(await videoStep(env, token, media[0], p))) return { state: 'waiting', progress: p };
+          body.media = { media_ids: [p.video!.id] };
+        } else {
+          const mediaIds: string[] = [];
+          for (const m of media) mediaIds.push(await uploadImage(env, token, m));
+          body.media = { media_ids: mediaIds };
+        }
       }
-      if (i > 0) body.reply = { in_reply_to_tweet_id: p.ids[i - 1] };
-      p.ids.push(await tweet(token, body));
+      if (i > 0) body.reply = { in_reply_to_tweet_id: ids[i - 1] };
+      ids.push(await tweet(token, body));
     }
-    const first = p.ids[0];
-    return { state: 'published', externalId: first, permalink: `https://x.com/${acc.username}/status/${first}` };
+    return { state: 'published', externalId: ids[0], permalink: `https://x.com/${acc.username}/status/${ids[0]}` };
   } catch (e) {
-    const status = (e as any).status as number | undefined;
-    if (p.ids.length) return { state: 'waiting', progress: p }; // thread parcial: continua do ponto onde parou
-    return { state: 'failed', error: (e as Error).message, retry: !status || status === 429 || status >= 500 };
+    const status = (e as { status?: number }).status;
+    const retry = !status || status === 429 || status >= 500;
+    if (!retry) p.video = undefined; // republicar manualmente recomeça o envio do vídeo
+    return { state: 'failed', error: (e as Error).message, retry, progress: p };
   }
 }

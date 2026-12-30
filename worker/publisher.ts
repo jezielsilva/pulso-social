@@ -26,7 +26,7 @@ export async function stepPost(env: Env, post: PostRow, base: string): Promise<P
 
   let r: StepResult;
   const label = { instagram: 'do Instagram', x: 'do X', threads: 'do Threads' }[post.network];
-  if (!acc) r = { state: 'failed', error: post.account_id || post.network === 'x'
+  if (!acc) r = { state: 'failed', error: post.account_id
     ? `A conta ${label} deste post não está conectada.`
     : `Escolha em qual conta ${label} este post deve sair.`, retry: false };
   else if (post.network === 'x') r = await x.publishStep(env, post, acc);
@@ -46,15 +46,17 @@ export async function stepPost(env: Env, post: PostRow, base: string): Promise<P
     return 'processing';
   }
   const error = r.state === 'failed' ? r.error : 'Tempo esgotado aguardando o processamento da mídia.';
+  // guarda o que já saiu (ex.: parte de uma thread) para a nova tentativa não duplicar
+  const progress = r.state === 'failed' && r.progress ? JSON.stringify(r.progress) : null;
   const retry = r.state === 'failed' && r.retry && attempts < MAX_RETRIES;
   if (retry) {
     // backoff: 2, 4, 8, 16 min
-    await env.DB.prepare(`UPDATE posts SET scheduled_at=?, error=?, attempts=?, locked_until=NULL, updated_at=? WHERE id=?`)
-      .bind(now() + 2 ** attempts * 60_000, error, attempts, now(), post.id).run();
+    await env.DB.prepare(`UPDATE posts SET scheduled_at=?, error=?, attempts=?, progress=COALESCE(?, progress), locked_until=NULL, updated_at=? WHERE id=?`)
+      .bind(now() + 2 ** attempts * 60_000, error, attempts, progress, now(), post.id).run();
     return post.status;
   }
-  await env.DB.prepare(`UPDATE posts SET status='error', error=?, attempts=?, locked_until=NULL, updated_at=? WHERE id=?`)
-    .bind(error, attempts, now(), post.id).run();
+  await env.DB.prepare(`UPDATE posts SET status='error', error=?, attempts=?, progress=COALESCE(?, progress), locked_until=NULL, updated_at=? WHERE id=?`)
+    .bind(error, attempts, progress, now(), post.id).run();
   return 'error';
 }
 

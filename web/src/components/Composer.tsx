@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, mediaSrc, type MediaRef, type Post, type PostType, type Snippet } from '../api';
 import { useApp, type ComposerSeed } from '../ctx';
 import { Icon } from './Icon';
+import { X_LIMIT, hasLink, xLength } from '../../../worker/xtext';
 import { WEEKDAYS, nextSlot, toDateInput, toTimeInput } from '../util';
 
 const TYPES: { t: PostType; label: string; icon: string }[] = [
@@ -24,6 +25,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [igAcc, setIgAcc] = useState<string | null>(null);
+  const [paid, setPaid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [snips, setSnips] = useState<Snippet[] | null>(null);
@@ -40,6 +42,7 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     setIgAcc(p?.account_id ?? account?.id ?? null);
     setCaption(p?.caption ?? '');
     setThread(p?.thread ?? []);
+    setPaid(!!p?.paid_partnership);
     setItems((p?.media ?? []).map((m) => ({ id: m.key, preview: mediaSrc(m.key), ref: m, progress: 1 })));
     setDate(toDateInput(at));
     setTime(toTimeInput(at));
@@ -50,15 +53,15 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
   const isX = type === 'x';
   const isTh = type === 'threads';
   const isText = isX || isTh; // redes de texto: mídia opcional e sequência (thread)
-  const limit = isX ? 280 : isTh ? 500 : 2200;
+  const limit = isX ? X_LIMIT : isTh ? 500 : 2200;
   const maxItems = isX ? 4 : isTh ? 20 : type === 'carousel' ? 10 : 1;
   const network = isX ? 'x' : isTh ? 'threads' : 'instagram';
   const netLabel = isX ? 'X' : isTh ? 'Threads' : 'Instagram';
   const igList = accounts.filter((a) => a.network === network);
-  const xAcc = accounts.find((a) => a.network === 'x') ?? null;
-  // cada post sai por UMA conta: a escolhida aqui (Instagram/Threads) ou a conta do X
-  const pick = igList.find((a) => a.id === igAcc) ?? (isTh ? igList.find((a) => a.username === account?.username) ?? (igList.length === 1 ? igList[0] : undefined) : undefined);
-  const accountId = isX ? xAcc?.id ?? null : pick?.id ?? null;
+  const size = (t: string) => (isX ? xLength(t) : [...t].length);
+  // cada post sai por UMA conta, a escolhida aqui
+  const pick = igList.find((a) => a.id === igAcc) ?? (isText ? igList.find((a) => a.username === account?.username) ?? (igList.length === 1 ? igList[0] : undefined) : undefined);
+  const accountId = pick?.id ?? null;
   const connected = !!accountId;
 
   function addFiles(files: FileList | File[]) {
@@ -81,14 +84,15 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     if (!isText && !media.length && mode !== 'draft') return setErr('Adicione uma foto ou vídeo.');
     if (type === 'carousel' && media.length < 2 && mode !== 'draft') return setErr('Carrossel precisa de pelo menos 2 itens.');
     if ((type === 'reel') && media.some((m) => !m.mime.startsWith('video/'))) return setErr('Reel precisa de um vídeo.');
-    if (isText && [caption, ...thread].some((t) => [...t].length > limit)) return setErr(`Algum post passa de ${limit} caracteres.`);
-    if (mode !== 'draft' && !connected) return setErr(isX ? 'Conecte sua conta do X em Ajustes.' : igList.length ? `Escolha a conta do ${netLabel}.` : `Conecte uma conta do ${netLabel} em Ajustes.`);
+    if (isText && [caption, ...thread].some((t) => size(t) > limit)) return setErr(`Algum post passa de ${limit} caracteres.`);
+    if (mode !== 'draft' && !connected) return setErr(igList.length ? `Escolha a conta do ${netLabel}.` : `Conecte uma conta do ${netLabel} em Ajustes.`);
     const at = new Date(`${date}T${time}`);
     if (mode === 'schedule' && (isNaN(+at) || +at < Date.now() - 60_000)) return setErr('Escolha uma data e hora no futuro.');
 
     const payload: Partial<Post> = {
       network, type, account_id: accountId, caption, media, thread: isText ? thread.filter((t) => t.trim()) : [],
       scheduled_at: mode === 'draft' ? (isNaN(+at) ? null : +at) : +at,
+      paid_partnership: isX && paid ? 1 : 0,
       status: mode === 'schedule' ? 'scheduled' : 'draft',
     };
     setBusy(true);
@@ -123,7 +127,8 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
     setDate(toDateInput(d)); setTime(toTimeInput(d));
   }
 
-  const count = [...caption].length;
+  const count = size(caption);
+  const links = isX ? [caption, ...thread].filter(hasLink).length : 0;
   const readonly = editing && (editing.status === 'published' || editing.status === 'processing');
 
   return (
@@ -146,11 +151,11 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
               ))}
             </div>
 
-            {!isX && igList.length > 0 && (
+            {igList.length > 0 && (
               <div className="accpick" role="radiogroup" aria-label="Publicar na conta">
                 {igList.map((a) => (
                   <button key={a.id} role="radio" aria-checked={pick?.id === a.id} className={pick?.id === a.id ? 'on' : ''} onClick={() => setIgAcc(a.id)}>
-                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name={isTh ? 'at' : 'ig'} size={14} />}</span>@{a.username}
+                    <span className="av">{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name={isX ? 'x' : isTh ? 'at' : 'ig'} size={14} />}</span>@{a.username}
                   </button>
                 ))}
               </div>
@@ -175,9 +180,9 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
                   ))}
                 </div>
               )}
-              {items.length < maxItems && <span>{items.length ? '+ adicionar' : `Toque ou arraste ${type === 'reel' ? 'um vídeo' : isX ? 'até 4 imagens' : isTh ? 'fotos/vídeos (opcional)' : type === 'carousel' ? '2 a 10 fotos/vídeos' : 'uma foto ou vídeo'}`}</span>}
+              {items.length < maxItems && <span>{items.length ? '+ adicionar' : `Toque ou arraste ${type === 'reel' ? 'um vídeo' : isX ? 'até 4 imagens ou 1 vídeo (opcional)' : isTh ? 'fotos/vídeos (opcional)' : type === 'carousel' ? '2 a 10 fotos/vídeos' : 'uma foto ou vídeo'}`}</span>}
               <input ref={fileRef} type="file" hidden multiple={maxItems > 1}
-                accept={isX ? 'image/jpeg,image/png,image/gif,image/webp' : isTh ? 'image/jpeg,image/png,video/mp4,video/quicktime' : type === 'reel' ? 'video/mp4,video/quicktime' : 'image/jpeg,image/png,video/mp4,video/quicktime'}
+                accept={isX ? 'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime' : isTh ? 'image/jpeg,image/png,video/mp4,video/quicktime' : type === 'reel' ? 'video/mp4,video/quicktime' : 'image/jpeg,image/png,video/mp4,video/quicktime'}
                 onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
             </div>
 
@@ -200,11 +205,21 @@ export function Composer({ open, seed, onClose }: { open: boolean; seed: Compose
                     <textarea value={t} placeholder={`Post ${i + 2} da thread`} onChange={(e) => setThread((s) => s.map((x, j) => (j === i ? e.target.value : x)))} />
                     <div className="tools">
                       <button className="pill" onClick={() => setThread((s) => s.filter((_, j) => j !== i))}><Icon name="trash" size={14} />Remover</button>
-                      <span className={`count ${[...t].length > limit ? 'over' : ''}`}>{[...t].length}/{limit}</span>
+                      <span className={`count ${size(t) > limit ? 'over' : ''}`}>{size(t)}/{limit}</span>
                     </div>
                   </div>
                 ))}
               </div>
+            )}
+
+            {isX && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+                Parceria paga (link de afiliado ou publicidade)
+              </label>
+            )}
+            {links > 0 && (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>O X cobra cerca de US$ 0,20 por post com link (sem link, US$ 0,015).</p>
             )}
 
             <div className="when">

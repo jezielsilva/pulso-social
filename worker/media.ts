@@ -11,7 +11,7 @@ interface Meta { mime: string; size: number; chunks: number }
 
 const part = (key: string, i: number) => `${key}#${i}`;
 
-async function readMeta(env: Env, key: string): Promise<Meta | null> {
+export async function readMeta(env: Env, key: string): Promise<Meta | null> {
   return env.MEDIA.get<Meta>(`${key}#m`, 'json');
 }
 
@@ -51,6 +51,9 @@ export async function deleteMedia(env: Env, key: string) {
   await env.MEDIA.delete(`${key}#m`);
   await Promise.all(Array.from({ length: n }, (_, i) => env.MEDIA.delete(part(key, i))));
 }
+
+/** Um pedaço (até 20 MiB) do arquivo, para enviar mídia grande sem carregá-la inteira. */
+export const getMediaPart = (env: Env, key: string, i: number) => env.MEDIA.get(part(key, i), 'arrayBuffer');
 
 export async function getMediaBuffer(env: Env, key: string): Promise<ArrayBuffer | null> {
   const meta = await readMeta(env, key);

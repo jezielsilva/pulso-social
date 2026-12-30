@@ -49,6 +49,8 @@ export interface PostRow {
   caption: string;
   media: string;
   thread: string;
+  /** 1 = sai com o selo "Parceria paga" (só X) */
+  paid_partnership: number;
   scheduled_at: number | null;
   status: PostStatus;
   progress: string;
@@ -66,7 +68,7 @@ export interface PostRow {
 export type StepResult =
   | { state: 'published'; externalId: string; permalink?: string }
   | { state: 'waiting'; progress: unknown }
-  | { state: 'failed'; error: string; retry: boolean };
+  | { state: 'failed'; error: string; retry: boolean; progress?: unknown };
 
 export const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 export const now = () => Date.now();

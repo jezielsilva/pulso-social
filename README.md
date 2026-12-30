@@ -60,15 +60,16 @@ Para mexer só no visual com recarga instantânea: `npm run dev:web` (com o `npm
    Permissões: `instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments,
    pages_show_list, pages_read_engagement, business_management`. Para uso próprio o app pode ficar em
    **modo de desenvolvimento** (você é admin), sem App Review.
-6. **X Developer** (developer.x.com): plano Free, app com *OAuth 2.0*, tipo *Web App (confidential client)*,
-   permissão *Read and write*. Callback: `PUBLIC_URL/auth/x/callback`.
+6. **X Developer** (console.x.com): cobrança por uso (não há plano grátis), app com *OAuth 2.0*, tipo *Web App (confidential client)*,
+   permissão *Read and write*. Callback: `PUBLIC_URL/auth/x/callback`. Defina um limite de gasto no console.
 7. `npm run deploy`, abra a URL no celular → **Adicionar à tela inicial** → Ajustes → conectar as contas.
 
 ## Limites conhecidos
 
 - **Instagram**: ~100 posts publicados via API a cada 24 h; vídeos de Reels são processados pelo Instagram
   (o post fica "Publicando" até terminar). A API **não** lista quem seguiu/deixou de seguir, só os totais por dia.
-- **X (Free)**: só publicação, cota mensal pequena; o Pulso envia texto, threads e até 4 imagens (vídeo ainda não).
+- **X**: só publicação, paga por uso (US$ 0,015 por post; US$ 0,20 se tiver link, em dez/2026). O Pulso envia texto, threads,
+  até 4 imagens ou 1 vídeo/GIF, em uma ou mais contas. Métricas do X não são coletadas.
 - **Upload**: até 95 MB por arquivo (limite de requisição do Workers grátis).
 - Métricas aparecem a partir da primeira coleta (logo após conectar e depois todo dia às 06h).
 

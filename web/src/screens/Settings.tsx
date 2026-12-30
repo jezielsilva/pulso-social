@@ -23,7 +23,7 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
   }
 
   const igs = accounts.filter((a) => a.network === 'instagram');
-  const x = accounts.find((a) => a.network === 'x');
+  const xs = accounts.filter((a) => a.network === 'x');
   const ths = accounts.filter((a) => a.network === 'threads');
 
   return (
@@ -59,15 +59,18 @@ export function Settings({ open, onClose, onAccounts }: { open: boolean; onClose
             <div className="t"><b>{ths.length ? 'Adicionar Threads' : 'Threads'}</b><small>Uma conta por vez: entre no Threads com o perfil desejado antes</small></div>
             <a className="btn" href="/auth/threads/start" style={{ padding: '8px 14px' }}>Conectar</a>
           </div>
-          {[{ net: 'x', acc: x, label: 'X', icon: 'x', href: '/auth/x/start' }].map((r) => (
-            <div className="row" key={r.net}>
-              <div className="avatar" style={{ width: 38, height: 38 }}>{r.acc?.avatar ? <img src={r.acc.avatar} alt="" /> : <Icon name={r.icon} />}</div>
-              <div className="t"><b>{r.label}</b><small>{r.acc ? '@' + r.acc.username : 'não conectado'}</small></div>
-              {r.acc
-                ? <><a className="btn ghost" href={r.href} style={{ padding: '8px 12px' }}>Reconectar</a><button className="btn danger" style={{ padding: '8px 12px' }} onClick={() => disconnect(r.acc!.id)}>Sair</button></>
-                : <a className="btn" href={r.href} style={{ padding: '8px 14px' }}>Conectar</a>}
+          {xs.map((a) => (
+            <div className="row" key={a.id}>
+              <div className="avatar" style={{ width: 38, height: 38 }}>{a.avatar ? <img src={a.avatar} alt="" /> : <Icon name="x" />}</div>
+              <div className="t"><b>X</b><small>@{a.username}</small></div>
+              <button className="btn danger" style={{ padding: '8px 12px' }} onClick={() => confirm(`Desconectar @${a.username} do X?`) && disconnect(a.id)}>Sair</button>
             </div>
           ))}
+          <div className="row">
+            <div className="avatar" style={{ width: 38, height: 38 }}><Icon name="x" /></div>
+            <div className="t"><b>{xs.length ? 'Adicionar / reconectar X' : 'X'}</b><small>Uma conta por vez: entre no x.com com o perfil desejado antes</small></div>
+            <a className="btn" href="/auth/x/start" style={{ padding: '8px 14px' }}>Conectar</a>
+          </div>
         </div>
 
         <div className="sec"><h2>Textos salvos</h2><span className="muted" style={{ fontSize: 12 }}>hashtags, assinaturas, CTAs</span></div>

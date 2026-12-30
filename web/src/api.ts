@@ -5,7 +5,7 @@ export type PostStatus = 'draft' | 'scheduled' | 'processing' | 'published' | 'e
 export interface MediaRef { key: string; mime: string; name?: string }
 export interface Post {
   id: string; account_id: string | null; network: Network; type: PostType; caption: string;
-  media: MediaRef[]; thread: string[]; scheduled_at: number | null; status: PostStatus;
+  media: MediaRef[]; thread: string[]; paid_partnership: number; scheduled_at: number | null; status: PostStatus;
   external_id: string | null; permalink: string | null; error: string | null; published_at: number | null;
   created_at: number; updated_at: number;
 }
